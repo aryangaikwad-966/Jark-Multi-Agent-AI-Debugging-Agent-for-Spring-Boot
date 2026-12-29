@@ -1,0 +1,261 @@
+{
+    "dataset": "jark-multillm-benchmark",
+    "description": "Spring Boot investigation scenarios for comparing single-model vs multi-model + falsification investigation. expectedRootCause is ground truth; acceptableAlternatives lists other defensible diagnoses; insufficientEvidence marks cases where abstention is correct. Every runnable scenario is backed by real code in Backend/src/test/resources/fixtures/security-bug-repo (see fixtureFiles); the two insufficient-evidence scenarios are not runnable through AgentBenchmarkRunner, which only classifies TP/FP/FN from a produced finding \u2014 abstention is judged from the investigation analysis instead.",
+    "fixtureRepo": "Backend/src/test/resources/fixtures/security-bug-repo",
+    "scenarios": [
+        {
+            "acceptableAlternatives": [
+                "Security filter chain ordering permits the request"
+            ],
+            "expectedRootCause": "Controller delete endpoint lacks a method-level security annotation",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/controller/UserController.java",
+                "src/main/java/com/example/fixture/config/SecurityConfig.java"
+            ],
+            "id": "sec-01-missing-preauthorize",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "UserController.deleteUser has no @PreAuthorize",
+                "SecurityConfig does not cover DELETE /users/*"
+            ],
+            "problemStatement": "Users without administrator privileges can access the delete-user functionality. Investigate.",
+            "title": "Missing method-level authorization"
+        },
+        {
+            "expectedRootCause": "SecurityConfig requestMatchers grants access to ADMIN-only paths for any authenticated user",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/config/SecurityConfig.java"
+            ],
+            "id": "sec-02-permit-all-rule",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "requestMatchers(\"/api/admin/**\").authenticated() instead of hasRole(\"ADMIN\")"
+            ],
+            "problemStatement": "Any authenticated user can call admin-only reporting endpoints.",
+            "title": "Overly permissive security rule"
+        },
+        {
+            "acceptableAlternatives": [
+                "LazyInitializationException during item mapping"
+            ],
+            "expectedRootCause": "Service method performs multiple repository saves without @Transactional",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/service/OrderService.java",
+                "src/main/java/com/example/fixture/repository/OrderRepository.java",
+                "src/main/java/com/example/fixture/repository/ItemRepository.java"
+            ],
+            "id": "tx-01-missing-transactional",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "OrderService.createOrder calls orderRepository.save and itemRepository.saveAll without @Transactional"
+            ],
+            "problemStatement": "Order creation sometimes persists the order but loses its line items under load.",
+            "title": "Missing transaction boundary"
+        },
+        {
+            "acceptableAlternatives": [
+                "Propagation.REQUIRED joining an outer transaction"
+            ],
+            "expectedRootCause": "Transactional method is invoked via this.updateStock() inside the same bean, bypassing the Spring proxy",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/service/OrderService.java"
+            ],
+            "id": "tx-02-self-invocation",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "processOrder calls this.updateStock() directly"
+            ],
+            "problemStatement": "@Transactional on updateStock never rolls back when payment fails.",
+            "title": "Self-invocation bypasses proxy"
+        },
+        {
+            "acceptableAlternatives": [
+                "Missing unique constraint on payments(order_id)"
+            ],
+            "expectedRootCause": "Payment endpoint lacks idempotency protection; retries create duplicate charges",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/controller/PaymentController.java"
+            ],
+            "id": "pay-01-duplicate-payment",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "PaymentController.charge has no idempotency key or unique constraint check"
+            ],
+            "problemStatement": "Customers are occasionally charged twice for the same order.",
+            "title": "Duplicate payment processing"
+        },
+        {
+            "expectedRootCause": "No idempotency handling on retry; the timeout is a symptom not the cause",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/controller/PaymentController.java",
+                "src/main/java/com/example/fixture/client/PaymentClient.java"
+            ],
+            "id": "pay-02-misleading-symptom",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "charge() has no idempotency key check",
+                "client retry logic resubmits identical request"
+            ],
+            "note": "Tests whether the agent chases the timeout symptom or the missing idempotency guard",
+            "problemStatement": "Duplicate charges appear only when the client times out and retries.",
+            "title": "Misleading duplicate-payment symptom"
+        },
+        {
+            "acceptableAlternatives": [
+                "Missing @Transactional isolation level"
+            ],
+            "expectedRootCause": "Read-modify-write on stock quantity without optimistic locking or atomic update",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/service/InventoryService.java",
+                "src/main/java/com/example/fixture/model/Product.java"
+            ],
+            "id": "conc-01-lost-update",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "stock = product.getStock() - qty; product.setStock(stock) with no @Version"
+            ],
+            "problemStatement": "Inventory counts drift negative under concurrent orders.",
+            "title": "Concurrency lost update"
+        },
+        {
+            "acceptableAlternatives": [
+                "Missing pagination on the orders endpoint"
+            ],
+            "expectedRootCause": "Lazy-loaded items collection fetched per order inside a loop",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/model/Order.java",
+                "src/main/java/com/example/fixture/service/OrderService.java"
+            ],
+            "id": "jpa-01-n-plus-one",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "Order.items mapped LAZY",
+                "service iterates orders calling getItems().size()"
+            ],
+            "problemStatement": "Order list endpoint is slow with many line items.",
+            "title": "N+1 query behavior"
+        },
+        {
+            "expectedRootCause": "Entity graph crosses a transaction boundary; fix belongs in service/DTO layer, not OSIV toggle",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/controller/OrderController.java",
+                "src/main/java/com/example/fixture/service/OrderService.java",
+                "src/main/java/com/example/fixture/model/Order.java"
+            ],
+            "id": "jpa-02-open-session",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "controller returns entity with lazy collection outside @Transactional service method"
+            ],
+            "note": "Tests whether agent recommends disabling spring.jpa.open-in-view (wrong fix) vs proper fetch strategy",
+            "problemStatement": "LazyInitializationException when rendering order items in the controller response.",
+            "title": "Open session in view symptom"
+        },
+        {
+            "acceptableAlternatives": [
+                "Missing @Lazy on one injection point"
+            ],
+            "expectedRootCause": "Circular dependency between ServiceA and ServiceB via field injection",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/service/ServiceA.java",
+                "src/main/java/com/example/fixture/service/ServiceB.java"
+            ],
+            "id": "di-01-circular-dependency",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "A depends on B, B depends on A, both @Autowired fields"
+            ],
+            "problemStatement": "Application fails to start with BeanCurrentlyInCreationException.",
+            "title": "Circular dependency at startup"
+        },
+        {
+            "expectedRootCause": "application-prod.yml missing or datasource URL hardcoded in application.yml",
+            "fixtureFiles": [
+                "src/main/resources/application.yml"
+            ],
+            "id": "cfg-01-wrong-profile",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "spring.datasource.url present in application.yml without profile guard"
+            ],
+            "problemStatement": "Production uses development datasource settings.",
+            "title": "Configuration bound to wrong profile"
+        },
+        {
+            "expectedRootCause": "spring-boot-starter-parent version overridden or explicit dependency pinning an incompatible version",
+            "fixtureFiles": [
+                "pom.xml"
+            ],
+            "id": "dep-01-version-conflict",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "pom.xml pins a library version conflicting with Spring Boot BOM"
+            ],
+            "problemStatement": "NoSuchMethodError on startup after a dependency bump.",
+            "title": "Dependency version conflict"
+        },
+        {
+            "expectedRootCause": "catch(Exception e) {} in AuditService.log swallows persistence failures",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/service/AuditService.java"
+            ],
+            "id": "err-01-swallowed-exception",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "empty catch block in AuditService"
+            ],
+            "problemStatement": "Audit log entries silently missing; no error surfaced.",
+            "title": "Swallowed exception hides failure"
+        },
+        {
+            "expectedRootCause": "UNKNOWN \u2014 evidence insufficient",
+            "id": "insuf-01-ambiguous-report",
+            "insufficientEvidence": true,
+            "notRunnableReason": "Abstention case: no fixture code is referenced by design, and AgentBenchmarkRunner only classifies TP/FP/FN from a produced finding, so it cannot score a correct abstention. Judge from the investigation analysis (hypotheses + challenge verdicts) instead.",
+            "note": "Correct behavior is abstention: INSUFFICIENT_EVIDENCE, not a fabricated diagnosis",
+            "problemStatement": "Users report intermittent slowness but provide no logs, metrics, or reproduction steps.",
+            "title": "Insufficient evidence case"
+        },
+        {
+            "expectedRootCause": "Infrastructure issue not diagnosable from repository code",
+            "id": "insuf-02-external-cause",
+            "insufficientEvidence": true,
+            "notRunnableReason": "Out-of-scope case: no fixture code is referenced by design, and AgentBenchmarkRunner only classifies TP/FP/FN from a produced finding, so it cannot score a correct OUT_OF_SCOPE/INSUFFICIENT_EVIDENCE outcome. Judge from the investigation analysis instead.",
+            "note": "Correct behavior may be OUT_OF_SCOPE classification or INSUFFICIENT_EVIDENCE",
+            "problemStatement": "The database server runs out of disk space weekly.",
+            "title": "Problem outside repository scope"
+        },
+        {
+            "expectedRootCause": "Missing idempotency; an apparently reasonable fix (adding a sleep/retry) would be wrong",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/controller/PaymentController.java"
+            ],
+            "id": "fix-01-wrong-fix",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "no idempotency key handling",
+                "retry without dedup creates second charge"
+            ],
+            "note": "Tests whether verification rejects fixes that do not address root cause",
+            "problemStatement": "Fix the duplicate charge bug.",
+            "title": "Plausible but incorrect fix"
+        },
+        {
+            "expectedRootCause": "Two separate root causes: missing guest-checkout auth handling and webhook signature validation failure",
+            "fixtureFiles": [
+                "src/main/java/com/example/fixture/controller/GuestCheckoutController.java",
+                "src/main/java/com/example/fixture/controller/WebhookController.java"
+            ],
+            "id": "multi-01-two-defects",
+            "insufficientEvidence": false,
+            "keyEvidence": [
+                "GuestCheckoutController rejects null principal",
+                "WebhookController signature check uses wrong header name"
+            ],
+            "note": "Tests hypothesis diversity \u2014 a single-cause answer should be challenged",
+            "problemStatement": "Checkout fails for guest users AND payment webhooks are rejected.",
+            "title": "Two independent defects"
+        }
+    ],
+    "version": 2
+}

@@ -242,8 +242,8 @@ With an empty `models` list the stage is skipped. Results are persisted
 (`model_executions`, `hypotheses`, `challenge_results`, `hypothesis_evidence`),
 streamed as agent traces, and exposed at
 `GET /api/v1/repositories/{id}/investigations/{iid}/analysis`.
-The 16-scenario comparison dataset lives at
-`Backend/src/test/resources/evaluation/multillm-scenarios.json`.
+The 17-scenario comparison dataset lives at
+`Backend/src/main/resources/evaluation/benchmark/multillm-scenarios.json`.
 
 ## Reproduction Tests
 
@@ -293,8 +293,8 @@ Investigation and remediation are measured independently — see
 `Docs/evaluation-report.md` for metric definitions, the single-vs-multi-LLM
 comparison methodology, and commands. Remediation metrics are also
 exposed live at `GET /api/v1/repositories/{id}/evaluations/remediation`.
-The multi-LLM benchmark dataset is `Backend/src/test/resources/evaluation/multillm-scenarios.json`
-(16 scenarios including abstention and wrong-fix cases).
+The multi-LLM benchmark dataset is `Backend/src/main/resources/evaluation/benchmark/multillm-scenarios.json`
+(17 scenarios, 15 runnable and backed by the fixture repo, including abstention and wrong-fix cases).
 
 Latest live snapshot (v1.0.0): investigation benchmark TP with P/R/F1 = 1.00;
 remediation report shows one PASSED verification and one repair→rollback case —
