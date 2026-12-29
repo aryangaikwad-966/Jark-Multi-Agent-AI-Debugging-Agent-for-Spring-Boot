@@ -1,0 +1,38 @@
+# Golden-path Spring profile: enables the multi-model diagnosis + reviewer
+# stage and pins the Ollama models, so the recorded run actually exercises
+# the reviewer challenge instead of silently skipping it.
+#
+# Default application.yml ships `jark.llm.models: []`, which makes
+# ModelRegistry.isEnabled() false and the whole multi-model stage return
+# without doing anything. With this profile the stage runs with two
+# independent Ollama models (one diagnoses, the other reviews, and vice
+# versa — pickReviewer() never assigns a model to review its own diagnosis).
+#
+# Usage (on the live host, after pulling the models):
+#   ollama pull llama3.1
+#   ollama pull qwen2.5-coder
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local,goldenpath
+# (place this file in Backend/src/main/resources/; it is picked up by profile
+# name `goldenpath`. No secrets here — Ollama needs none.)
+
+spring:
+  ai:
+    ollama:
+      base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${SPRING_AI_OLLAMA_CHAT_MODEL:llama3.1}
+
+jark:
+  llm:
+    multi-model-enabled: true
+    models:
+      - id: model-a
+        provider: ollama
+        base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
+        model: llama3.1
+        roles: [diagnosis, review]
+      - id: model-b
+        provider: ollama
+        base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
+        model: qwen2.5-coder
+        roles: [diagnosis, review]

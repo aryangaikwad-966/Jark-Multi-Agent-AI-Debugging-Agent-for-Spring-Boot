@@ -8,7 +8,7 @@ Go-ahead: Aryan, 29 Dec 2026. Scope: all 7 roadmap steps + UI rebuild. **Cloud/A
 |---|------|--------|----------|
 | 0 | Access verified (GitHub App can write to this repo) | Done 29 Dec 2026 | Branch created from main; probe push below |
 | 1 | Connect live RAG — call `indexRepository` during ingestion | Done 29 Dec 2026 | Local commit `86af15d`; sync indexing in `ingestRepository`, `INDEX_FAILED` status on failure; 3 new tests; CI must verify (Maven blocked locally) |
-| 2 | One golden path, recorded end to end | Not started | |
+| 2 | One golden path, recorded end to end | Runnable artefact prepared 29 Dec 2026 — live run pending a Docker + Ollama host | Recording: `Docs/golden-path-recording.md`; driver: `Docs/golden-path/run-golden-path.sh`; scenario repo to publish: `jark-golden-path-repo` (see recording §3); profile: `Backend/src/main/resources/application-goldenpath.yml`. No live run yet: this VM has no Docker, Ollama, Postgres or Qdrant (see recording §1). No code fix needed — path verified wired by reading the code. SEC-001 fixture untouched (its fix belongs to Step 3). |
 | 3 | Tests green and honest (Testcontainers, unskip 7 AST tests, fix SEC-001 fixture, replace MCP/sandbox placeholders) | Not started | |
 | 4 | Multi-model execution — Gemini, 2 diagnosis + 1 reviewer, deterministic contradiction checks | Not started | |
 | 5 | Remediation + verification — one more real fix type or cut stubs; gates 5/6 genuinely distinct | Not started | |
