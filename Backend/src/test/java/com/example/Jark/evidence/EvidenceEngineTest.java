@@ -7,16 +7,54 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import static org.mockito.ArgumentMatchers.any;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.example.Jark.entity.CodeRepository;
+import com.example.Jark.entity.Evidence;
+import com.example.Jark.entity.Finding;
+import com.example.Jark.entity.Investigation;
 import com.example.Jark.evidence.model.EvidenceItem;
 import com.example.Jark.evidence.model.LineRange;
 import com.example.Jark.evidence.model.StructuredFinding;
+import com.example.Jark.evidence.service.EvidenceEngine;
+import com.example.Jark.evidence.service.FindingSchemaValidator;
+import com.example.Jark.repository.EvidenceRepository;
+import com.example.Jark.repository.FindingRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Test EvidenceEngine schema generation and evidence creation.
  */
+@ExtendWith(MockitoExtension.class)
 class EvidenceEngineTest {
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Mock
+    private FindingRepository findingRepository;
+
+    @Mock
+    private EvidenceRepository evidenceRepository;
+
+    private EvidenceEngine evidenceEngine;
+
+    @BeforeEach
+    void setUp() {
+        evidenceEngine = new EvidenceEngine(
+                findingRepository,
+                evidenceRepository,
+                new FindingSchemaValidator(objectMapper),
+                objectMapper);
+    }
 
     @Test
     void structuredFinding_record_hasRequiredFields() {
@@ -154,21 +192,75 @@ class EvidenceEngineTest {
     }
 
     @Test
-    void structuredFinding_jsonSerialization_roundTrip() {
-        // This test would require Jackson serialization/deserialization
-        // For now, we verify the record structure is correct
-        StructuredFinding finding = StructuredFinding.builder()
-                .repositoryId(1L)
-                .filePath("src/main/java/Test.java")
-                .targetClass("TestClass")
-                .issueType("SECURITY")
-                .build();
+    void structuredFinding_jsonSerialization_roundTrip() throws Exception {
+        StructuredFinding finding = validStructuredFinding();
 
-        // Assert structure is correct
-        assertNotNull(finding);
-        assertEquals(1L, finding.repositoryId());
-        assertEquals("src/main/java/Test.java", finding.filePath());
-        assertEquals("TestClass", finding.targetClass());
-        assertEquals("SECURITY", finding.issueType());
+        String json = objectMapper.writeValueAsString(finding);
+        StructuredFinding restored = objectMapper.readValue(json, StructuredFinding.class);
+
+        assertEquals(finding, restored);
+        assertEquals(finding.evidenceReferences(), restored.evidenceReferences());
+        assertEquals(finding.lineRange(), restored.lineRange());
+    }
+
+    @Test
+    void recordFinding_persistsFindingAndEvidenceWithJsonMetadata() throws Exception {
+        Investigation investigation = new Investigation();
+        investigation.setId(1L);
+        CodeRepository repository = new CodeRepository();
+        repository.setId(1L);
+        investigation.setRepository(repository);
+
+        StructuredFinding structured = validStructuredFinding();
+
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> {
+            Finding saved = invocation.getArgument(0);
+            saved.setId(10L);
+            return saved;
+        });
+        when(evidenceRepository.save(any(Evidence.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Finding savedFinding = evidenceEngine.recordFinding(investigation, structured);
+
+        assertEquals(10L, savedFinding.getId());
+        assertEquals("UserController", savedFinding.getClassName());
+        assertEquals("deleteUser", savedFinding.getMethodName());
+        assertEquals("10-50", savedFinding.getLineRange());
+        assertNotNull(savedFinding.getMetadata());
+
+        // The persisted metadata is the full StructuredFinding JSON — it must
+        // deserialize back to the finding that was recorded.
+        StructuredFinding restored =
+                objectMapper.readValue(savedFinding.getMetadata(), StructuredFinding.class);
+        assertEquals(structured, restored);
+
+        ArgumentCaptor<Evidence> evidenceCaptor = ArgumentCaptor.forClass(Evidence.class);
+        verify(evidenceRepository, times(2)).save(evidenceCaptor.capture());
+        assertEquals("UserController", evidenceCaptor.getAllValues().get(0).getClassName());
+        assertEquals("10-50", evidenceCaptor.getAllValues().get(0).getLineRange());
+        assertEquals("src/main/java/com/example/UserController.java",
+                evidenceCaptor.getAllValues().get(1).getFilePath());
+    }
+
+    private StructuredFinding validStructuredFinding() {
+        return StructuredFinding.builder()
+                .repositoryId(1L)
+                .filePath("src/main/java/com/example/UserController.java")
+                .lineRange(10, 50)
+                .targetClass("UserController")
+                .targetMethod("deleteUser")
+                .issueType("SECURITY")
+                .severity("HIGH")
+                .title("Missing @PreAuthorize on deleteUser")
+                .description("The deleteUser endpoint lacks authorization")
+                .evidenceSource("AST")
+                .validationStatus("PENDING_VALIDATION")
+                .evidenceReferences(List.of(
+                        EvidenceItem.astNode("AST", "Class found", "CLASS", LineRange.of(10, 50),
+                                Map.of("className", "UserController")),
+                        EvidenceItem.ragChunk("RAG", "Semantic context", 0.9,
+                                Map.of("filePath", "src/main/java/com/example/UserController.java"))))
+                .build();
     }
 }

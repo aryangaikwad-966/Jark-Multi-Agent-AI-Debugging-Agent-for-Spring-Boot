@@ -1,6 +1,6 @@
 # JARK — Multi-Agent AI Debugging Agent for Spring Boot
 
-![Release](https://img.shields.io/badge/release-v1.0.0-blue)
+**Status:** in development on `feature/jark-end-to-end` — see `JARK-END-TO-END.md` for the seven-step plan and what is verified. No v1.0.0 release has been tagged; the "28 phases complete" claim this page used to carry was wrong (Phases 27–28 are open — see `TODO.md`).
 
 JARK is a multi-agent AI debugging system that investigates real Spring Boot repository problems, coordinates independent AI diagnoses, challenges unsupported conclusions, verifies root causes using actual code evidence and safely executes developer-approved remediation.
 
@@ -30,7 +30,7 @@ Repository → Repository Intelligence (AST + Dependency Graph + Repository Inde
 **TIER 1 — PRIMARY IDENTITY**
 - **Backend:** Java 21, Spring Boot, Maven
 - **Agentic AI:** Spring AI investigator role, tool calling, coordinated diagnosis/falsification, structured agent state and persisted decision/engineering traces
-- **Multi-LLM:** `jark.llm` model registry — configurable providers (Ollama, OpenAI-compatible), per-model roles (`diagnosis`/`review`), bounded concurrent execution with per-model timeouts and call budgets. Independent diagnoses, structured `ModelDiagnosis`/`ChallengeVerdict` JSON, hypothesis dedup with provenance — **no majority voting**
+- **Multi-LLM:** `jark.llm` model registry — configurable providers (Ollama, Gemini), per-model roles (`diagnosis`/`review`), bounded concurrent execution with per-model timeouts and call budgets. Independent diagnoses, structured `ModelDiagnosis`/`ChallengeVerdict` JSON, hypothesis dedup with provenance — **no majority voting**. (An `openai` provider is named in older notes but has no `ChatClientFactory` and still fails at runtime.)
 - **Repository Intelligence:** JavaParser for AST/program structure, JGraphT for dependency relationships, Repository Index for unified querying (cached per workspace fingerprint)
 - **Evidence Engine:** Structured evidence model, finding validation, hypothesis↔evidence links, reproduction-test evidence
 
@@ -185,7 +185,7 @@ Jark follows a professional Git workflow:
 - **Docs/Design doc.md** - UI/UX Design Document (locked)
 - **Docs/Tech doc.md** - Technical Design Document (locked)
 - **Docs/evaluation-report.md** - Final evaluation metrics, definitions, and run commands
-- **Docs/demo-scenarios.md** - Recorded demo paths (flows A–G) for presentation
+- **Docs/demo-scenarios.md** - Demo scripts (flows A–G) for presentation (step-by-step scripts, not recordings)
 - **Docs/adr/** - Architecture Decision Records
 - **Frontend/e2e/** - Playwright E2E suite covering flows A–G
 
@@ -193,7 +193,7 @@ Jark follows a professional Git workflow:
 
 **Backend** (`Backend/`):
 ```bash
-./mvnw clean verify -Dspring.profiles.active=test   # unit + integration (~365 tests; Testcontainers tests need Docker)
+./mvnw clean verify -Dspring.profiles.active=test   # unit + integration (503 @Test methods counted 29 Dec 2026; Testcontainers tests need Docker)
 ./mvnw test -Dtest=RemediationBenchmarkRunnerTest   # evaluation metric unit tests
 ./mvnw test -Dtest=MultiModelInvestigationServiceTest -Dtest=ReproductionTestServiceTest -Dtest=AstAnnotationOperationsTest
 ```
@@ -201,7 +201,7 @@ Jark follows a professional Git workflow:
 Notable suites: `MultiModelInvestigationServiceTest` (falsification, dedup, failure honesty),
 `ReproductionOutcomeClassifierTest` / `GeneratedTestValidatorTest` / `ReproductionTestServiceTest`
 (all five outcomes + workspace preservation), `AstAnnotationOperationsTest` (allowlist + injection rejection),
-`RepairLoopServiceTest` (oscillation guard), `GitWorkspaceChangesTest`, MCP tool tests (12).
+`RepairLoopServiceTest` (oscillation guard), `GitWorkspaceChangesTest`, MCP tool tests (14).
 
 **Frontend** (`Frontend/`):
 ```bash
@@ -242,8 +242,8 @@ With an empty `models` list the stage is skipped. Results are persisted
 (`model_executions`, `hypotheses`, `challenge_results`, `hypothesis_evidence`),
 streamed as agent traces, and exposed at
 `GET /api/v1/repositories/{id}/investigations/{iid}/analysis`.
-The 16-scenario comparison dataset lives at
-`Backend/src/test/resources/evaluation/multillm-scenarios.json`.
+The 17-scenario comparison dataset lives at
+`Backend/src/main/resources/evaluation/benchmark/multillm-scenarios.json`.
 
 ## Reproduction Tests
 
@@ -284,8 +284,10 @@ tool interface, not a separate architecture.
 
 - **Welcome splash** — animated Jark avatar intro on every visit (`?` in the topbar replays it)
 - **Investigate** — agent trace stream, multi-model analysis panel (hypotheses, verdicts, contradicting evidence, per-model latency), reproduction-test results
+- **Source viewer** — read-only browser for the checked-out workspace (`GET /api/v1/repositories/{id}/files`), reachable from the sidebar and from any finding/evidence file path
+- **Settings → Model configuration** — live read-only view of the server's `jark.llm.models` (`GET /api/v1/llm/models`): configured models, roles, and whether a client can be built for each. Model membership is deployment configuration, not edited from the UI.
 - **Execution → IDE Live** — IDE-style remediation view: changed-files explorer, syntax-aware unified-diff viewer, live event console streamed over SSE
-- **Findings / Plans / Verification / Reports** — evidence-backed findings, approval-gated plans, 7-gate verification results, engineering reports
+- **Findings / Plans / Verification / Reports** — evidence-backed findings, approval-gated plans, 7-gate verification results, engineering reports. Reports also runs the Step 6 benchmarks live (agent, retrieval, ablation, full comparison) and shows the markdown report.
 
 ## Evaluation
 
@@ -293,12 +295,12 @@ Investigation and remediation are measured independently — see
 `Docs/evaluation-report.md` for metric definitions, the single-vs-multi-LLM
 comparison methodology, and commands. Remediation metrics are also
 exposed live at `GET /api/v1/repositories/{id}/evaluations/remediation`.
-The multi-LLM benchmark dataset is `Backend/src/test/resources/evaluation/multillm-scenarios.json`
-(16 scenarios including abstention and wrong-fix cases).
+The multi-LLM benchmark dataset is `Backend/src/main/resources/evaluation/benchmark/multillm-scenarios.json`
+(17 scenarios, 15 runnable and backed by the fixture repo, including abstention and wrong-fix cases).
 
-Latest live snapshot (v1.0.0): investigation benchmark TP with P/R/F1 = 1.00;
-remediation report shows one PASSED verification and one repair→rollback case —
-see "Current Status" below and `Docs/evaluation-report.md` §4 for reproduction steps.
+Latest measured snapshot (small-n, pre-benchmark — the only measured evidence in the repo): investigation benchmark TP with P/R/F1 = 1.00 on **one** case;
+remediation report shows one PASSED verification and one repair→rollback case across **two** cases —
+see "Current Status" below and `Docs/evaluation-report.md` §4 for reproduction steps. No single-vs-multi comparison run exists yet: the benchmark endpoints are wired (Step 6) and the run is documented in `Docs/benchmark-runbook.md`, but no comparison has been executed on a live host.
 
 ## Demo
 
@@ -313,9 +315,9 @@ approve the plan, and verify the 7 gates + IDE Live diff.
 
 ## Current Status & Known Limitations
 
-**Release:** v1.0.0 — all 28 phases complete.
+**Release:** no release tagged. End-to-end implementation is in progress on `feature/jark-end-to-end` (Steps 1–7 in `JARK-END-TO-END.md`); Phases 27–28 in `TODO.md` are open.
 
-**Verified live (PostgreSQL 16 + Ollama `qwen2.5-coder:7b` + Docker sandbox):**
+**Measured so far (PostgreSQL 16 + Ollama `qwen2.5-coder:7b` + Docker sandbox) — small-n snapshot, not a benchmark:**
 - Investigation benchmark (`AgentBenchmarkIntegrationTest`): TRUE POSITIVE,
   Success Rate 100%, Precision/Recall/F1 = 1.00, ~13s latency, 6 agent traces
 - Remediation E2E: finding → plan → approval → bounded remediation →
@@ -334,11 +336,10 @@ remediation, repair-loop oscillation guard, MCP server, git-diff/scope fixes,
 frontend analysis + IDE Live panels.
 
 **Known gaps:**
-- OpenRewrite / AI_PATCH transform strategies are stubs (AST annotation ops are live)
+- AST is the only remediation strategy (OpenRewrite / AI_PATCH stubs were removed in Step 5); AST ops are `ADD_METHOD_ANNOTATION` (`PreAuthorize` / `Transactional` / `Async`) and `ADD_CLASS_ANNOTATION` (`Service` / `Component` / `Repository` / `RestController`)
 - SSE emitters are in-memory (single instance)
 - Surefire-output parsing is Maven-specific
-- Verification runs the project's own `mvn clean verify`; projects that declare
-  checkstyle/spotbugs get those gates via their own build configuration
+- Verification runs the project's own `mvn clean verify`; gate 5 parses Surefire counts, and gate 6 passes only when a checkstyle/SpotBugs plugin the project declares actually ran — projects declaring neither get NOT-APPLICABLE for gate 6
 
 ## Technology Protection
 

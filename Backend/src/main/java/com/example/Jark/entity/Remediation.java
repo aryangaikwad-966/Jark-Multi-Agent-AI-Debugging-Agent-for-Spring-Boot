@@ -33,7 +33,7 @@ public class Remediation {
     private Approval approval;
     
     /**
-     * Transformation strategy used: AST, OPENREWRITE, AI_PATCH
+     * Transformation strategy used: AST (the only supported strategy)
      */
     @Column(nullable = false, length = 50)
     private String transformationStrategy;

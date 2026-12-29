@@ -39,16 +39,18 @@ class RepositoryToolsTest {
         assertNull(errorResponse.content());
         assertNull(errorResponse.filePath());
 
-        var listFilesSuccessResponse = new RepositoryTools.ListFilesResponse(true, "Success", null, "path");
+        var listFilesSuccessResponse = new RepositoryTools.ListFilesResponse(true, "Success", null, java.util.List.of("src/main/java"), "path");
         assertTrue(listFilesSuccessResponse.success());
         assertEquals("Success", listFilesSuccessResponse.message());
         assertNull(listFilesSuccessResponse.files());
+        assertEquals(java.util.List.of("src/main/java"), listFilesSuccessResponse.directories());
         assertEquals("path", listFilesSuccessResponse.directoryPath());
 
-        var listFilesErrorResponse = new RepositoryTools.ListFilesResponse(false, "Error", null, null);
+        var listFilesErrorResponse = new RepositoryTools.ListFilesResponse(false, "Error", null, null, null);
         assertFalse(listFilesErrorResponse.success());
         assertEquals("Error", listFilesErrorResponse.message());
         assertNull(listFilesErrorResponse.files());
+        assertNull(listFilesErrorResponse.directories());
         assertNull(listFilesErrorResponse.directoryPath());
     }
 

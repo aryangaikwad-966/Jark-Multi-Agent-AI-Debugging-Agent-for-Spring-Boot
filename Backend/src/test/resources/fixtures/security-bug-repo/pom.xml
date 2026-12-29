@@ -19,5 +19,19 @@
       <artifactId>spring-boot-starter-security</artifactId>
       <version>3.2.0</version>
     </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+      <version>3.2.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <!-- SEEDED BUG (Jark benchmark dep-01): pins Jackson 2.12 against Spring
+           Boot 3.2's BOM (Jackson 2.15) — Spring Framework 6 requires Jackson
+           2.14+, so this pin produces NoSuchMethodError on startup after a
+           dependency bump. -->
+      <version>2.12.0</version>
+    </dependency>
   </dependencies>
 </project>

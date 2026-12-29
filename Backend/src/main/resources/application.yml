@@ -42,21 +42,32 @@ jark:
     enabled: ${JARK_MCP_ENABLED:false}
   llm:
     # Multi-LLM investigation stage: independent diagnosis + cross-model falsification.
-    # With an empty models list, only the Investigator tool loop runs and the cross-model stage is skipped.
+    # Two Ollama models diagnose and cross-review each other by default, so the
+    # stage is ON in a default deployment (ModelRegistry.isEnabled() is true).
+    # pickReviewer() never assigns a model to review its own diagnosis.
+    # If Ollama is not running, diagnosis calls fail fast and are recorded as
+    # failed executions; the investigation itself continues.
     multi-model-enabled: ${JARK_LLM_MULTI_MODEL_ENABLED:true}
-    # Example configuration (uncomment and adapt; secrets come from env vars only):
-    # models:
-    #   - id: model-a
-    #     provider: ollama
-    #     base-url: http://localhost:11434
-    #     model: llama3.1
-    #     roles: [diagnosis, review]
-    #   - id: model-b
-    #     provider: ollama
-    #     base-url: http://localhost:11434
-    #     model: qwen2.5-coder
-    #     roles: [diagnosis, review]
-    models: []
+    models:
+      - id: model-a
+        provider: ollama
+        base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
+        model: llama3.1
+        roles: [diagnosis, review]
+      - id: model-b
+        provider: ollama
+        base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
+        model: qwen2.5-coder
+        roles: [diagnosis, review]
+      # Gemini (opt-in dedicated reviewer — needs a Gemini Developer API key;
+      # get one at https://aistudio.google.com/ and export it, never commit it):
+      #   - id: gemini-reviewer
+      #     provider: gemini
+      #     model: gemini-2.5-flash
+      #     api-key-env: GOOGLE_API_KEY
+      #     roles: [review]
+      # With no GOOGLE_API_KEY set the Gemini factory reports itself unsupported
+      # and the model is skipped; the app still boots and the Ollama models run.
     budgets:
       max-model-calls: ${JARK_LLM_MAX_MODEL_CALLS:12}
       max-challenge-rounds: ${JARK_LLM_MAX_CHALLENGE_ROUNDS:2}

@@ -5,9 +5,16 @@ import com.example.Jark.dto.rag.CodeChunk;
 import com.example.Jark.dto.rag.DocumentType;
 import com.example.Jark.dto.rag.RagQuery;
 import com.example.Jark.dto.rag.ScoredChunk;
+import com.example.Jark.entity.CodeRepository;
+import com.example.Jark.repository.CodeRepositoryRepository;
+import com.example.Jark.repository.UserRepository;
 import com.example.Jark.service.AstAnalysisService;
 import com.example.Jark.service.DependencyGraphService;
+import com.example.Jark.service.GitService;
 import com.example.Jark.service.RepositoryIndexService;
+import com.example.Jark.service.RepositoryService;
+import com.example.Jark.service.RepositoryValidator;
+import com.example.Jark.service.WorkspaceManager;
 import com.example.Jark.service.rag.retrieval.DependencyAwareRetriever;
 import com.example.Jark.service.rag.retrieval.LexicalRetriever;
 import com.example.Jark.service.rag.retrieval.SymbolRetriever;
@@ -22,11 +29,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class RagServiceIntegrationTest {
 
@@ -130,6 +142,54 @@ class RagServiceIntegrationTest {
         List<ScoredChunk> docHits = ragService.retrieve(docsQuery);
         assertFalse(docHits.isEmpty());
         assertTrue(docHits.stream().anyMatch(h -> h.getChunk().getDocumentType() == DocumentType.DOCUMENTATION));
+    }
+
+    @Test
+    void ingestTriggersIndexingAndRetrievalReturnsRealChunks() {
+        Long repoId = 42L;
+
+        // Ingestion collaborators are stubbed (no real clone); the RAG
+        // service under test is real, so this proves the ingest -> index ->
+        // retrieve path end to end on the in-memory store.
+        CodeRepository repo = new CodeRepository();
+        repo.setId(repoId);
+        repo.setUrl("https://github.com/test/payment.git");
+        repo.setBranch("main");
+
+        CodeRepositoryRepository repositoryRepository = mock(CodeRepositoryRepository.class);
+        WorkspaceManager workspaceManager = mock(WorkspaceManager.class);
+        GitService gitService = mock(GitService.class);
+        RepositoryValidator repositoryValidator = mock(RepositoryValidator.class);
+        UserRepository userRepository = mock(UserRepository.class);
+
+        when(repositoryRepository.findById(repoId)).thenReturn(Optional.of(repo));
+        when(workspaceManager.allocateWorkspace(repoId)).thenReturn(workspaceDir);
+        when(repositoryValidator.validateJavaSpringProject(eq(workspaceDir), any())).thenReturn(true);
+
+        RepositoryService repositoryService = new RepositoryService(
+                repositoryRepository,
+                userRepository,
+                workspaceManager,
+                gitService,
+                repositoryValidator,
+                ragService);
+
+        // 1. Ingest: clone + validate + index, then READY.
+        repositoryService.ingestRepository(repoId);
+        assertEquals("READY", repo.getStatus());
+        assertFalse(ragService.getIndexedChunks(repoId).isEmpty());
+
+        // 2. Retrieve: live retrieval over the indexed code, not [].
+        RagQuery query = RagQuery.builder()
+                .repositoryId(repoId)
+                .query("PaymentController execute payment order")
+                .topK(5)
+                .build();
+
+        List<ScoredChunk> results = ragService.retrieve(query);
+        assertFalse(results.isEmpty());
+        assertTrue(results.stream().anyMatch(r -> r.getChunk().getClassName() != null
+                && r.getChunk().getClassName().contains("PaymentController")));
     }
 
     @Test

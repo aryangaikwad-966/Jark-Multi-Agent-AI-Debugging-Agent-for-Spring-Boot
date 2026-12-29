@@ -3,6 +3,8 @@
 **Version:** 1.0
 **Status:** 🔒 Final / Locked
 **Product:** **Jark — Agentic Java/Spring Code Review & Remediation Agent**
+
+> **Amendment (29 Dec 2026, Step 7):** this document is locked, so the body below is left as written — but two constraints in it are superseded. §17 ("there must be **ONE primary adaptive agent**") and §64 ("❌ Multi-agent architecture (ONE primary adaptive agent only)") are superseded by `Docs/adr/0007-multi-agent-investigation-pipeline.md`, which supersedes ADR 0004: the decided architecture is the coordinated multi-agent/multi-LLM pipeline. Everything else in this document still applies. Do not treat the single-agent constraint as current.
 **Primary Goal:** Build a technically strong Agentic AI portfolio project within one year, demonstrating **Java/Spring backend engineering, repository intelligence, RAG, agentic reasoning, tool calling, evidence validation, human approval, bounded remediation, verification, and evaluation** without unnecessary infrastructure or feature creep.
 
 ---

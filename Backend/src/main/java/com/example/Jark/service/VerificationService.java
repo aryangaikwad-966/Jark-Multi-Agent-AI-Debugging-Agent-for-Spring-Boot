@@ -12,6 +12,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,7 +42,11 @@ public class VerificationService {
     public static final String STATUS_PASSED = "PASSED";
     public static final String STATUS_FAILED = "FAILED";
     public static final String STATUS_SUCCESS = "SUCCESS";
-    public static final String STATUS_PASSED_ANALYSIS = "PASSED";
+    /**
+     * Gate 6 only: the target project declares no static-analysis tool, so
+     * the gate does not apply. Counts as passed in allGatesPassed().
+     */
+    public static final String STATUS_NOT_APPLICABLE = "NOT_APPLICABLE";
 
     /**
      * Runs the full verification pipeline for a remediation.
@@ -108,9 +115,12 @@ public class VerificationService {
         long startTime = System.currentTimeMillis();
 
         try {
-            // Verification runs the project's own build lifecycle. Static
-            // analysis goals are not appended: projects that do not declare
-            // checkstyle/spotbugs would be checked against tool defaults.
+            // Verification runs the project's own build lifecycle (`mvn clean verify`).
+            // No checkstyle/spotbugs goals are appended: forcing them would run the
+            // tools with default configuration on projects that never declared them.
+            // Gate 6 instead reads the target pom.xml: a project declaring neither
+            // tool is NOT-APPLICABLE, and a declared tool must show its plugin
+            // execution in this build output to pass.
             String output = sandboxService.executeCommand(containerId, "sh", "-c",
                     "mvn clean verify");
             
@@ -151,7 +161,7 @@ public class VerificationService {
         result.setTestStatus(checkTestStatus(result));
 
         // Gate 6: Required static analysis passes
-        result.setStaticAnalysisStatus(checkStaticAnalysisStatus(result));
+        result.setStaticAnalysisStatus(checkStaticAnalysisStatus(result, workspacePath));
 
         // Gate 7: No unexpected repository modifications exist
         result.setUnexpectedModifications(checkUnexpectedModifications(plan, workspacePath));
@@ -263,20 +273,29 @@ public class VerificationService {
     }
 
     /**
-     * Gate 5: Check that tests passed.
+     * Gate 5: Check that tests actually ran and passed. Parses the Surefire
+     * aggregate from the build output — independent of gate 4, so tests that
+     * passed while a later build step failed still count as passed, and a
+     * BUILD SUCCESS with no tests run does not.
      */
     private String checkTestStatus(VerificationResult result) {
         log.info("Checking Gate 5: Test status");
 
         try {
-            if (STATUS_SUCCESS.equals(result.getBuildStatus())
-                    && result.getStdout() != null && result.getStdout().contains("BUILD SUCCESS")) {
-                log.info("Gate 5 PASSED: Maven verify completed successfully");
-                return STATUS_PASSED_ANALYSIS;
+            VerificationGateChecks.SurefireSummary summary =
+                    VerificationGateChecks.parseSurefireSummary(result.getStdout());
+            if (summary == null) {
+                log.warn("Gate 5 FAILED: no Surefire \"Tests run:\" line in build output — no tests ran");
+                return STATUS_FAILED;
             }
-
-            log.warn("Gate 5 FAILED: Tests failed");
-            return "FAILED";
+            if (!VerificationGateChecks.surefirePassed(summary)) {
+                log.warn("Gate 5 FAILED: Tests run: {}, Failures: {}, Errors: {}, Skipped: {}",
+                        summary.testsRun(), summary.failures(), summary.errors(), summary.skipped());
+                return STATUS_FAILED;
+            }
+            log.info("Gate 5 PASSED: Surefire ran {} test(s), 0 failures, 0 errors",
+                    summary.testsRun() - summary.skipped());
+            return STATUS_PASSED;
 
         } catch (Exception e) {
             log.error("Gate 5 check failed: {}", e.getMessage());
@@ -285,24 +304,57 @@ public class VerificationService {
     }
 
     /**
-     * Gate 6: Check that static analysis passed.
+     * Gate 6: Check that static analysis passed. Passes only when a tool the
+     * target project declares (checkstyle and/or SpotBugs in its pom.xml)
+     * actually executed in the sandbox build and the build succeeded. When
+     * the project declares neither tool the gate is NOT-APPLICABLE instead of
+     * passing on BUILD SUCCESS.
      */
-    private String checkStaticAnalysisStatus(VerificationResult result) {
+    private String checkStaticAnalysisStatus(VerificationResult result, String workspacePath) {
         log.info("Checking Gate 6: Static analysis status");
 
         try {
-            if (STATUS_SUCCESS.equals(result.getBuildStatus())
-                    && result.getStdout() != null && result.getStdout().contains("BUILD SUCCESS")) {
-                log.info("Gate 6 PASSED: explicit Checkstyle and SpotBugs command completed successfully");
-                return STATUS_PASSED_ANALYSIS;
+            String pomXml = readTargetPom(workspacePath);
+            String status = VerificationGateChecks.evaluateStaticAnalysisStatus(
+                    result.getStdout(), pomXml, result.getBuildStatus());
+            if (STATUS_PASSED.equals(status)) {
+                log.info("Gate 6 PASSED: declared static analysis ran in the sandbox build: {}",
+                        String.join(", ", VerificationGateChecks.declaredStaticAnalysisTools(pomXml)));
+            } else if (STATUS_NOT_APPLICABLE.equals(status)) {
+                log.info("Gate 6 NOT-APPLICABLE: target project declares neither checkstyle nor SpotBugs; no static analysis ran");
+            } else {
+                List<String> notRun = VerificationGateChecks.staticAnalysisToolsNotRun(
+                        result.getStdout(), VerificationGateChecks.declaredStaticAnalysisTools(pomXml));
+                if (!notRun.isEmpty()) {
+                    log.warn("Gate 6 FAILED: declared but did not run in the sandbox build: {}",
+                            String.join(", ", notRun));
+                } else {
+                    log.warn("Gate 6 FAILED: static analysis ran but the build did not succeed");
+                }
             }
-
-            log.warn("Gate 6 FAILED: Static analysis failed");
-            return "FAILED";
+            return status;
 
         } catch (Exception e) {
             log.error("Gate 6 check failed: {}", e.getMessage());
             return "ERROR";
+        }
+    }
+
+    /**
+     * Reads the target project's pom.xml from the workspace. A missing or
+     * unreadable pom means the project declares no Maven static-analysis
+     * tool, so gate 6 treats it as NOT-APPLICABLE rather than failing.
+     */
+    private String readTargetPom(String workspacePath) {
+        if (workspacePath == null || workspacePath.isBlank()) {
+            return null;
+        }
+        try {
+            Path pom = Paths.get(workspacePath, "pom.xml");
+            return Files.isRegularFile(pom) ? Files.readString(pom) : null;
+        } catch (Exception e) {
+            log.warn("Gate 6: could not read target pom.xml: {}", e.getMessage());
+            return null;
         }
     }
 
@@ -359,10 +411,11 @@ public class VerificationService {
         if (!STATUS_SUCCESS.equals(result.getBuildStatus())) {
             reason.append("Gate 4 (build) failed. ");
         }
-        if (!STATUS_PASSED_ANALYSIS.equals(result.getTestStatus())) {
+        if (!STATUS_PASSED.equals(result.getTestStatus())) {
             reason.append("Gate 5 (tests) failed. ");
         }
-        if (!STATUS_PASSED_ANALYSIS.equals(result.getStaticAnalysisStatus())) {
+        if (!STATUS_PASSED.equals(result.getStaticAnalysisStatus())
+                && !STATUS_NOT_APPLICABLE.equals(result.getStaticAnalysisStatus())) {
             reason.append("Gate 6 (static analysis) failed. ");
         }
         if (result.getUnexpectedModifications()) {

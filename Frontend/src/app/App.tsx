@@ -10,12 +10,13 @@ import { Execution } from '../features/execution/Execution'
 import { Reports } from '../features/reports/Reports'
 import { History } from '../features/history/History'
 import { Settings } from '../features/settings/Settings'
+import { SourceViewer } from '../features/source/SourceViewer'
 import { UnavailablePanel } from '../design/UnavailablePanel'
 import type { Page, RepositoryInfo, RepositoryStatus } from '../lib/types'
 import { AppLayout } from './AppLayout'
 import { WelcomeModal } from '../design/WelcomeModal'
 
-const validPages: Page[] = ['landing', 'connect', 'analysis', 'overview', 'investigate', 'findings', 'plans', 'execution', 'verification', 'reports', 'history', 'settings']
+const validPages: Page[] = ['landing', 'connect', 'analysis', 'overview', 'investigate', 'findings', 'plans', 'execution', 'verification', 'reports', 'history', 'settings', 'source']
 function readPage(): Page { const candidate = window.location.hash.slice(1) as Page; return validPages.includes(candidate) ? candidate : 'landing' }
 
 export function App() {
@@ -25,6 +26,7 @@ export function App() {
   })
   const [repositoryStatus, setRepositoryStatus] = useState<RepositoryStatus>()
   const [selectedInvestigationId, setSelectedInvestigationId] = useState<number>()
+  const [sourcePath, setSourcePath] = useState<string>()
   const [username, setUsername] = useState(() => localStorage.getItem('jark.username') ?? undefined)
   const [theme, setTheme] = useState<'dark' | 'light'>(() => localStorage.getItem('jark.theme') === 'light' ? 'light' : 'dark')
   const [showWelcome, setShowWelcome] = useState(() => localStorage.getItem('jark.welcomeSeen') !== 'true')
@@ -52,7 +54,7 @@ export function App() {
       investigationId={selectedInvestigationId}
       onNewInvestigation={() => setSelectedInvestigationId(undefined)}
     />
-    if (page === 'findings') return <Findings repositoryId={repository?.id} navigate={navigate} />
+    if (page === 'findings') return <Findings repositoryId={repository?.id} navigate={navigate} onOpenSource={(path) => { setSourcePath(path); navigate('source') }} />
     if (page === 'plans') return <Plans repositoryId={repository?.id} />
     if (page === 'execution') return <Execution repositoryId={repository?.id} />
     if (page === 'verification') return <Execution repositoryId={repository?.id} initialTab="verification" />
@@ -68,6 +70,7 @@ export function App() {
       onRepositorySelected={(next) => { selectRepository(next); navigate('overview') }}
       onActiveRepositoryRemoved={() => { setRepository(undefined); setRepositoryStatus(undefined); navigate('connect') }}
     />
+    if (page === 'source') return <SourceViewer repositoryId={repository?.id} initialPath={sourcePath} />
     return <UnavailablePanel title="Page" detail="This page is not available yet." />
   })()
   return <>

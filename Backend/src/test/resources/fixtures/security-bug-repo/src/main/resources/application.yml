@@ -1,0 +1,8 @@
+# SEEDED BUG (Jark benchmark cfg-01): the production datasource URL is
+# hardcoded here with no profile guard, and there is no application-prod.yml.
+# Production therefore uses these development datasource settings.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/dev_db
+    username: dev_user
+    password: dev_pass

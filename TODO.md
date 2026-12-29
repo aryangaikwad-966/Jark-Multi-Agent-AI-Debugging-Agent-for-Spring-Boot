@@ -3,7 +3,7 @@
 ## Current Project Status
 
 **Current Phase:** Phase 27 — Final Evaluation
-**Current Task:** Complete — v1.0.0 released
+**Current Task:** VXC-260 — Final Benchmark Execution
 **Current Task Status:** IN PROGRESS
 
 ### Completed Tasks
@@ -41,20 +41,15 @@
 - [x] VXC-250 — Complete E2E Flows
 
 ### In Progress Tasks
-- [x] VXC-260 — Final Benchmark Execution
-- [x] VXC-270 — Final Polish and Documentation
+- [/] VXC-260 — Final Benchmark Execution
+- [ ] VXC-270 — Final Polish and Documentation
 
 ### Next Tasks
-- [x] VXC-240 — UI Foundation and Repository Overview
-- [x] VXC-241 — Investigation and Trace UI
-- [x] VXC-242 — Planning and Approval UI
-- [x] VXC-243 — IDE-like Remediation & Verification UI
-- [x] VXC-250 — Complete E2E Flows (after VXC-243)
-- [x] VXC-260 — Final Benchmark Execution (after VXC-250)
-- [x] VXC-270 — Final Polish and Documentation (after VXC-260)
+- [/] VXC-260 — Final Benchmark Execution (after VXC-250)
+- [ ] VXC-270 — Final Polish and Documentation (after VXC-260)
 
 ### Overall Progress
-**28 / 28 phases completed** (Phases 0–9 and 11–26 complete; Phase 10 optional)
+**26 / 28 phases complete** (Phases 0–26 complete; Phase 10 optional; Phases 27–28 open)
 **32 / 34 VXC tasks completed** (94.1% complete)
 **Phase 0:** 2/2 tasks complete (100%)  
 **Phase 1:** 2/2 tasks complete (100%)  
@@ -132,8 +127,8 @@ The next task is determined from the existing dependency order in TODO.md. Do NO
 | 23 | Observability | COMPLETE |
 | 24 | Security Hardening | COMPLETE |
 | 25 | Frontend (4 tasks) | COMPLETE |
-| 26 | End-to-End Integration | IN PROGRESS |
-| 27 | Final Evaluation | NOT STARTED |
+| 26 | End-to-End Integration | COMPLETE |
+| 27 | Final Evaluation | IN PROGRESS |
 | 28 | Release Engineering | NOT STARTED |
 
 ### Developer Workflow
@@ -1282,7 +1277,7 @@ Completion notes:
 
 ## Phase 27 — Final Evaluation
 
-### [x] VXC-260 — Final Benchmark Execution
+### [/] VXC-260 — Final Benchmark Execution
 Priority: P1
 Phase: 27
 Dependencies: VXC-250
@@ -1304,19 +1299,19 @@ Progress notes:
 - Remediation metrics were missing; implemented `com.example.Jark.evaluation.remediation` (`RemediationBenchmarkRunner`, `RemediationEvaluationMetrics`, `RemediationEvaluationReport`, `RemediationCaseResult`) computing all seven required rates from persisted `Remediation`/`VerificationResult` rows, including a plan-level fallback for pre-V16 verification rows (`VerificationResultRepository.findLatestByPlanId`).
 - Exposed `GET /api/v1/repositories/{repositoryId}/evaluations/remediation` (JSON or `?format=markdown`) behind repository-ownership checks.
 - Wrote `Docs/evaluation-report.md` — metric definitions, datasets, and run commands for both capabilities.
-- Verified: `RemediationBenchmarkRunnerTest` (3 tests) passes; full unit suite 328 tests, only failures are `UserRepositoryTest` @DataJpaTest cases requiring Docker/Testcontainers (unavailable locally, pre-existing).
+- Verified: `RemediationBenchmarkRunnerTest` passes. (29 Dec 2026, Step 3: the 6 DB-backed tests now skip instead of failing where Docker is absent; the backend suite counts 503 `@Test` methods as of 29 Dec 2026.)
 - Multi-agent integration completed: `HypothesisFindingService` converts falsification-surviving (SUPPORTED) hypotheses into findings after read-only repository verification; `FindingValidator` remains the sole gate to CONFIRMED. Frontend maps 100% of backend endpoints/DTOs; dead stub files removed.
 - Live benchmark executed on PostgreSQL + Ollama (`qwen2.5-coder:7b`) + Docker sandbox:
   - Investigation (`AgentBenchmarkIntegrationTest`): TRUE POSITIVE outcome, Success Rate 100%, Precision/Recall/F1 = 1.00, ~13s latency, 6 agent traces.
   - Remediation (live E2E + `GET /evaluations/remediation`): 2 cases — fix success 50%, verification pass 50%, regression 50%, rollback 50%, patch correctness 50%, scope compliance 100%. Case 7 (plan 4): COMPLETED → verification PASSED (build SUCCESS, tests PASSED, diff matches plan, within scope). Case 6 (plan 2): FAILED verification → bounded repair → ROLLED_BACK.
   - Verification fix: sandbox command is `mvn clean verify` only — appending `checkstyle:check`/`spotbugs:check` fails projects that don't declare those plugins (tool defaults ≠ project gates).
-- Status: COMPLETE — live numbers captured; remediation report available via API (`?format=markdown`).
+- Status: IN PROGRESS — the n=1 investigation / n=2 remediation snapshot above is the only measured evidence. The single-vs-multi comparison run is still pending: the harness is wired (Step 6, `Docs/benchmark-runbook.md`) but no comparison run has been executed on a live host. Do not mark VXC-260 complete until that run is recorded.
 
 ---
 
 ## Phase 28 — Release Engineering
 
-### [x] VXC-270 — Final Polish and Documentation
+### [ ] VXC-270 — Final Polish and Documentation
 Priority: P0
 Phase: 28
 Dependencies: VXC-260
@@ -1336,12 +1331,11 @@ Deliverables:
 
 Progress notes:
 - Root `README.md` extended with Testing, Evaluation, Demo, and Docs/ADR sections; `Frontend/README.md` rewritten (was Vite boilerplate).
-- Created `Docs/adr/` with six ADRs: JavaParser AST, JGraphT dependency graph, hybrid RAG over GraphRAG, single adaptive agent, Docker sandbox execution, PostgreSQL as supporting infrastructure.
+- Created `Docs/adr/` with seven ADRs: JavaParser AST, JGraphT dependency graph, hybrid RAG over GraphRAG, single adaptive agent (superseded by ADR 0007), Docker sandbox execution, PostgreSQL as supporting infrastructure, multi-agent investigation pipeline.
 - Demo repository: `Backend/src/test/resources/fixtures/security-bug-repo` (missing `@PreAuthorize` on `UserController.deleteUser`).
-- Demo scenarios recorded in `Docs/demo-scenarios.md` mapping flows A–G to live demo steps.
+- Demo scenarios written as step-by-step scripts in `Docs/demo-scenarios.md` mapping flows A–G to live demo steps (scripts, not recordings).
 - `docker-compose.yml` validated as YAML; live `docker compose up` verification still requires a Docker host.
-- Live benchmark numbers captured (VXC-260): investigation TP / P=R=F1=1.00; remediation report shows one PASSED verification (remediation 7) and one rolled-back FAILED case (remediation 6, pre-fix run).
-- `docker compose up -d` verified: PostgreSQL 16 + Qdrant healthy. `v1.0.0` tag created on the release commit.
+- Live benchmark snapshot (VXC-260, n=1 investigation / n=2 remediation cases): investigation TP / P=R=F1=1.00; remediation report shows one PASSED verification (remediation 7) and one rolled-back FAILED case (remediation 6, pre-fix run). No v1.0.0 tag exists: no release has been tagged.
 
 ---
 
@@ -1564,6 +1558,8 @@ These workflows are entirely separate concepts. The developer workflow ensures J
 ---
 
 ## Final Product Acceptance Checklist
+
+No item is checked on the strength of this document alone: an item is checked only when it has been verified live (golden-path run, benchmark run, or CI evidence). Two items below are superseded by ADR 0007 (the multi-agent pipeline is the decided architecture; ADR 0004 is marked Superseded) and are annotated, not checked.
 - [ ] Adaptive investigation works on real Java/Spring repositories.
 - [ ] Findings contain verifiable evidence independently verified by the FindingValidator.
 - [ ] Bounded remediation can apply targeted fixes.
@@ -1580,13 +1576,13 @@ These workflows are entirely separate concepts. The developer workflow ensures J
 - [ ] RAG evaluation includes quantitative metrics (Recall@K, Precision@K, MRR, NDCG, retrieval relevance, latency, context relevance, token efficiency, investigation success).
 - [ ] Ablation study demonstrates RAG's actual value (AST+Graph+Agent vs AST+Graph+RAG+Agent).
 - [ ] RAG never replaces AST or dependency analysis for structural claims.
-- [ ] One adaptive primary agent (not multi-agent swarm) implements the Request → Classification → Hypothesis → Tool → Observation → Evaluation → Next Action → Evidence → Decision → Finding loop.
+- [ ] One adaptive primary agent (not multi-agent swarm) implements the Request → Classification → Hypothesis → Tool → Observation → Evaluation → Next Action → Evidence → Decision → Finding loop. — SUPERSEDED by ADR 0007: the decided architecture is the multi-agent/multi-LLM pipeline (ADR 0004 is marked Superseded); the loop itself is implemented by the coordinated pipeline, not one primary agent.
 - [ ] Agent can determine evidence is insufficient and request additional retrieval/tool calls.
 - [ ] Agent does not expose hidden chain-of-thought; only structured decision traces are persisted.
 - [ ] MCP is implemented as a focused tool interface, not a separate architecture or ecosystem.
 - [ ] MCP exposes only useful Jark capabilities (repository search, file inspection, AST analysis, dependency analysis, semantic retrieval, build, test, verification).
 - [ ] Intelligence boundaries are respected: AST = structural truth, JGraphT = relationship truth, RAG = semantic/contextual information, Tools = operational truth, Build/tests = behavioral truth.
-- [ ] Project remains one unified Jark system with no Kafka/Kubernetes/Redis/microservices/GraphRAG/multi-agent creep.
+- [ ] Project remains one unified Jark system with no Kafka/Kubernetes/Redis/microservices/GraphRAG/multi-agent creep. — Partially SUPERSEDED by ADR 0007: no Kafka/Kubernetes/Redis/microservices/GraphRAG, but the multi-agent/multi-LLM pipeline is the decided architecture, not creep.
 - [ ] Git/GitHub professional workflow is explicit and followed (branches, commits, pushes, PRs, reviews, merges, branch protection).
 - [ ] GitHub Actions validates compilation, unit tests, integration tests, and static analysis.
 - [ ] TODO.md remains the single source of truth for Jark specification.

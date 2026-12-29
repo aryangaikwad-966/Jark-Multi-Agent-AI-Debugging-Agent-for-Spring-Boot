@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import static org.mockito.Mockito.times;
@@ -19,6 +20,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.example.Jark.dto.ast.ClassInfo;
+import com.example.Jark.dto.ast.MethodInfo;
 import com.example.Jark.entity.CodeRepository;
 import com.example.Jark.entity.Evidence;
 import com.example.Jark.entity.Finding;
@@ -74,22 +77,96 @@ class FindingValidatorTest {
     }
 
     @Test
-    void testValidateFinding_Positive_ClassEvidence() throws Exception {
-        // Skip AST-related tests due to Mockito Java 25 compatibility issues
-        // These require real AstAnalysisService which can't be mocked with current setup
-        org.junit.jupiter.api.Assumptions.assumeTrue(false, "Skipping AST validation test due to Mockito Java 25 compatibility");
+    void testValidateFinding_Positive_ClassEvidence() {
+        Evidence classEvidence = new Evidence();
+        classEvidence.setEvidenceSource("AST");
+        classEvidence.setEvidenceType("CLASS_NODE");
+        classEvidence.setClassName("Test");
+        classEvidence.setContent("Class node content");
+        finding.getEvidence().add(classEvidence);
+
+        when(astAnalysisService.findClassByName(any(Path.class), eq("Test")))
+                .thenReturn(List.of(ClassInfo.builder()
+                        .className("Test")
+                        .filePath("src/main/java/com/example/Test.java")
+                        .annotations(List.of())
+                        .methods(List.of())
+                        .build()));
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Execute
+        Finding result = findingValidator.validateFinding(1L);
+
+        // Verify - class evidence should be CONFIRMED
+        assertEquals(FindingValidator.CONFIRMED, result.getValidationStatus());
+        verify(astAnalysisService).findClassByName(any(Path.class), eq("Test"));
     }
 
     @Test
-    void testValidateFinding_Positive_MethodEvidence() throws Exception {
-        // Skip AST-related tests due to Mockito Java 25 compatibility issues
-        org.junit.jupiter.api.Assumptions.assumeTrue(false, "Skipping AST validation test due to Mockito Java 25 compatibility");
+    void testValidateFinding_Positive_MethodEvidence() {
+        Evidence methodEvidence = new Evidence();
+        methodEvidence.setEvidenceSource("AST");
+        methodEvidence.setEvidenceType("METHOD_NODE");
+        methodEvidence.setClassName("Test");
+        methodEvidence.setMethodName("testMethod");
+        methodEvidence.setContent("Method node content");
+        finding.getEvidence().add(methodEvidence);
+
+        when(astAnalysisService.findClassByName(any(Path.class), eq("Test")))
+                .thenReturn(List.of(ClassInfo.builder()
+                        .className("Test")
+                        .filePath("src/main/java/com/example/Test.java")
+                        .annotations(List.of())
+                        .methods(List.of(MethodInfo.builder()
+                                .name("testMethod")
+                                .annotations(List.of())
+                                .build()))
+                        .build()));
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Execute
+        Finding result = findingValidator.validateFinding(1L);
+
+        // Verify - method evidence should be CONFIRMED
+        assertEquals(FindingValidator.CONFIRMED, result.getValidationStatus());
+        verify(astAnalysisService).findClassByName(any(Path.class), eq("Test"));
     }
 
     @Test
-    void testValidateFinding_Positive_AnnotationEvidence() throws Exception {
-        // Skip AST-related tests due to Mockito Java 25 compatibility issues
-        org.junit.jupiter.api.Assumptions.assumeTrue(false, "Skipping AST validation test due to Mockito Java 25 compatibility");
+    void testValidateFinding_Positive_AnnotationEvidence() {
+        Evidence annotationEvidence = new Evidence();
+        annotationEvidence.setEvidenceSource("AST");
+        annotationEvidence.setEvidenceType("ANNOTATION");
+        annotationEvidence.setClassName("Test");
+        annotationEvidence.setMethodName("testMethod");
+        annotationEvidence.setAnnotationName("PreAuthorize");
+        annotationEvidence.setContent("Annotation evidence content");
+        finding.getEvidence().add(annotationEvidence);
+
+        when(astAnalysisService.findClassByName(any(Path.class), eq("Test")))
+                .thenReturn(List.of(ClassInfo.builder()
+                        .className("Test")
+                        .filePath("src/main/java/com/example/Test.java")
+                        .annotations(List.of())
+                        .methods(List.of(MethodInfo.builder()
+                                .name("testMethod")
+                                .annotations(List.of("PreAuthorize"))
+                                .build()))
+                        .build()));
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Execute
+        Finding result = findingValidator.validateFinding(1L);
+
+        // Verify - annotation evidence should be CONFIRMED
+        assertEquals(FindingValidator.CONFIRMED, result.getValidationStatus());
+        verify(astAnalysisService).findClassByName(any(Path.class), eq("Test"));
     }
 
     @Test
@@ -125,6 +202,41 @@ class FindingValidatorTest {
     }
 
     @Test
+    void testValidateFinding_Positive_DependencyEvidence() {
+        // Graph-only evidence: the DEPENDENCY branch of the validator accepts
+        // it, so it must first pass Evidence.isValid() instead of being skipped.
+        Evidence dependencyEvidence = new Evidence();
+        dependencyEvidence.setEvidenceSource("GRAPH");
+        dependencyEvidence.setEvidenceType("DEPENDENCY");
+        dependencyEvidence.setContent("{\"dependencies\":[\"UserService -> OrderService\"]}");
+        finding.getEvidence().add(dependencyEvidence);
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Finding result = findingValidator.validateFinding(1L);
+
+        assertEquals(FindingValidator.CONFIRMED, result.getValidationStatus());
+    }
+
+    @Test
+    void testValidateFinding_Negative_DependencyEvidenceWithoutContent() {
+        Evidence dependencyEvidence = new Evidence();
+        dependencyEvidence.setEvidenceSource("GRAPH");
+        dependencyEvidence.setEvidenceType("DEPENDENCY");
+        dependencyEvidence.setContent("");
+        finding.getEvidence().add(dependencyEvidence);
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Finding result = findingValidator.validateFinding(1L);
+
+        assertEquals(FindingValidator.REJECTED, result.getValidationStatus());
+        assertTrue(result.getExplanation().contains("No valid evidence found"));
+    }
+
+    @Test
     void testValidateFinding_Positive_SemanticChunkEvidence() {
         // Clear finding fields that would trigger AST or file validation
         finding.setClassName(null);
@@ -150,20 +262,91 @@ class FindingValidatorTest {
 
     @Test
     void testValidateFinding_Negative_ClassNotFound() {
-        // Skip AST-related tests due to Mockito Java 25 compatibility issues
-        org.junit.jupiter.api.Assumptions.assumeTrue(false, "Skipping AST validation test due to Mockito Java 25 compatibility");
+        Evidence classEvidence = new Evidence();
+        classEvidence.setEvidenceSource("AST");
+        classEvidence.setEvidenceType("CLASS_NODE");
+        classEvidence.setClassName("NonExistent");
+        classEvidence.setContent("Class node content");
+        finding.getEvidence().add(classEvidence);
+
+        when(astAnalysisService.findClassByName(any(Path.class), eq("NonExistent")))
+                .thenReturn(List.of());
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Execute
+        Finding result = findingValidator.validateFinding(1L);
+
+        // Verify - no valid evidence, so REJECTED
+        assertEquals(FindingValidator.REJECTED, result.getValidationStatus());
+        assertTrue(result.getExplanation().contains("No valid evidence found"));
     }
 
     @Test
     void testValidateFinding_Negative_MethodNotFound() {
-        // Skip AST-related tests due to Mockito Java 25 compatibility issues
-        org.junit.jupiter.api.Assumptions.assumeTrue(false, "Skipping AST validation test due to Mockito Java 25 compatibility");
+        Evidence methodEvidence = new Evidence();
+        methodEvidence.setEvidenceSource("AST");
+        methodEvidence.setEvidenceType("METHOD_NODE");
+        methodEvidence.setClassName("Test");
+        methodEvidence.setMethodName("missingMethod");
+        methodEvidence.setContent("Method node content");
+        finding.getEvidence().add(methodEvidence);
+
+        when(astAnalysisService.findClassByName(any(Path.class), eq("Test")))
+                .thenReturn(List.of(ClassInfo.builder()
+                        .className("Test")
+                        .filePath("src/main/java/com/example/Test.java")
+                        .annotations(List.of())
+                        .methods(List.of(MethodInfo.builder()
+                                .name("testMethod")
+                                .annotations(List.of())
+                                .build()))
+                        .build()));
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Execute
+        Finding result = findingValidator.validateFinding(1L);
+
+        // Verify - no valid evidence, so REJECTED
+        assertEquals(FindingValidator.REJECTED, result.getValidationStatus());
+        assertTrue(result.getExplanation().contains("No valid evidence found"));
     }
 
     @Test
     void testValidateFinding_Negative_AnnotationNotFound() {
-        // Skip AST-related tests due to Mockito Java 25 compatibility issues
-        org.junit.jupiter.api.Assumptions.assumeTrue(false, "Skipping AST validation test due to Mockito Java 25 compatibility");
+        Evidence annotationEvidence = new Evidence();
+        annotationEvidence.setEvidenceSource("AST");
+        annotationEvidence.setEvidenceType("ANNOTATION");
+        annotationEvidence.setClassName("Test");
+        annotationEvidence.setMethodName("testMethod");
+        annotationEvidence.setAnnotationName("PreAuthorize");
+        annotationEvidence.setContent("Annotation evidence content");
+        finding.getEvidence().add(annotationEvidence);
+
+        // The method exists but carries a different annotation
+        when(astAnalysisService.findClassByName(any(Path.class), eq("Test")))
+                .thenReturn(List.of(ClassInfo.builder()
+                        .className("Test")
+                        .filePath("src/main/java/com/example/Test.java")
+                        .annotations(List.of())
+                        .methods(List.of(MethodInfo.builder()
+                                .name("testMethod")
+                                .annotations(List.of("GetMapping"))
+                                .build()))
+                        .build()));
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Execute
+        Finding result = findingValidator.validateFinding(1L);
+
+        // Verify - no valid evidence, so REJECTED
+        assertEquals(FindingValidator.REJECTED, result.getValidationStatus());
+        assertTrue(result.getExplanation().contains("No valid evidence found"));
     }
 
     @Test
@@ -397,8 +580,29 @@ class FindingValidatorTest {
 
     @Test
     void testValidateFinding_FindingFieldsValidation_Negative_ClassNotFound() {
-        // Skip AST-related tests due to Mockito Java 25 compatibility issues
-        org.junit.jupiter.api.Assumptions.assumeTrue(false, "Skipping AST validation test due to Mockito Java 25 compatibility");
+        // The finding itself cites a class that does not exist, while its
+        // evidence (a RAG semantic chunk) is valid on its own — field
+        // validation must still reject it.
+        finding.setClassName("NonExistent");
+
+        Evidence ragEvidence = new Evidence();
+        ragEvidence.setEvidenceSource("RAG");
+        ragEvidence.setEvidenceType("SEMANTIC_CHUNK");
+        ragEvidence.setContent("Valid semantic content");
+        finding.getEvidence().add(ragEvidence);
+
+        when(astAnalysisService.findClassByName(any(Path.class), eq("NonExistent")))
+                .thenReturn(List.of());
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Execute
+        Finding result = findingValidator.validateFinding(1L);
+
+        // Verify
+        assertEquals(FindingValidator.REJECTED, result.getValidationStatus());
+        assertTrue(result.getExplanation().contains("Finding class not found in repository"));
     }
 
     private Finding createMockFinding(Long id, String className) {

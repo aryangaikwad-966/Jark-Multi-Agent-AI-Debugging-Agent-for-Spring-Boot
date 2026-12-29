@@ -1,6 +1,6 @@
 # Demo Scenarios
 
-Recorded demo paths for presenting Jark end-to-end. All UI flows are covered by the Playwright
+Demo scripts for presenting Jark end-to-end (step-by-step scripts, not recordings — no video, transcript, or log is checked in). All UI flows are covered by the Playwright
 suite in `Frontend/e2e/`; the scenarios below map them to a live system.
 
 ## Demo repository
@@ -26,11 +26,10 @@ Java/Spring repo with known issues.
 ## Scenario 2 — Plan → Approval → Remediation → Verification (Flows C/F)
 
 1. Open **Plans**, review the generated engineering plan (root cause, affected files, risk,
-   verification and rollback strategy), and click **Approve & execute**.
+   verification and rollback strategy), and click **Approve plan**.
 2. Open **Execution → Run approved remediation**.
 3. Show the applied diff (`@PreAuthorize` added to `deleteUser`) in the **Diffs** tab.
-4. Show the **Verification** tab: all seven gates pass — build, tests, Checkstyle, SpotBugs,
-   diff/scope checks.
+4. Show the **Verification** tab: build, tests, and diff/scope gates pass; the static-analysis gate passes only if the demo project declares checkstyle/SpotBugs — otherwise it reports NOT-APPLICABLE, which is not a failure.
 5. Open **Reports** and generate the lifecycle report for the investigation.
 
 ## Scenario 3 — Failure → Repair → Rollback (Flows D/E)

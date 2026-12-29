@@ -207,6 +207,35 @@ export async function installMockApi(page: Page, overrides: Partial<MockState> =
       }))
     }
 
+    // Source files (read-only workspace browser)
+    if (method === 'GET' && path === '/api/v1/repositories/1/files') {
+      return json(route, 200, ok({
+        success: true,
+        message: 'Files listed successfully',
+        files: [{ relativePath: 'PaymentController.java', fileName: 'PaymentController.java', size: 240, lastModified: new Date().toISOString() }],
+        directories: ['src'],
+        directoryPath: url.searchParams.get('path') ?? '',
+      }))
+    }
+    if (method === 'GET' && path === '/api/v1/repositories/1/files/content') {
+      return json(route, 200, ok({
+        success: true,
+        message: 'File read successfully',
+        content: 'class PaymentController {\n  void update() {}\n}',
+        filePath: url.searchParams.get('path') ?? 'PaymentController.java',
+      }))
+    }
+
+    // LLM model configuration (read-only server config)
+    if (method === 'GET' && path === '/api/v1/llm/models') {
+      return json(route, 200, ok({
+        multiModelEnabled: true,
+        multiModelActive: true,
+        models: [{ id: 'model-a', provider: 'ollama', model: 'llama3.1', roles: ['diagnosis', 'review'], timeoutMs: 60000, available: true }],
+        budgets: { maxModelCalls: 12, maxChallengeRounds: 2, maxHypotheses: 8, maxConcurrentModels: 4 },
+      }))
+    }
+
     // Investigations
     if (method === 'POST' && /\/repositories\/1\/investigations$/.test(path)) {
       const investigation = {

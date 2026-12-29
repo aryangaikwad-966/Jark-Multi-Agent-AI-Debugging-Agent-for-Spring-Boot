@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  * Configuration for the multi-LLM investigation engine.
  *
  * <p>Models are declared under {@code jark.llm.models}; each entry names a
- * provider ({@code ollama} or {@code openai}), an endpoint, and the concrete
+ * provider ({@code ollama} or {@code gemini}), an endpoint, and the concrete
  * model name. No model names are hardcoded in business logic — every call goes
  * through {@link ModelRegistry}.
  */
@@ -54,7 +54,13 @@ public class LlmProperties {
     public static class ModelSpec {
         /** Stable identifier used for provenance, e.g. {@code "model-a"}. */
         private String id;
-        /** Provider kind: {@code ollama} or {@code openai}. */
+        /** Provider kind: {@code ollama} or {@code gemini}. {@code openai} is
+         * documented in older notes but has no ChatClientFactory yet, so an
+         * {@code openai} spec still fails at runtime (pre-existing gap, not
+         * this step). Gemini needs its API key in the env var named by
+         * {@code apiKeyEnv} (default {@code GOOGLE_API_KEY}); without a key the
+         * Gemini factory reports the provider unsupported and the model is
+         * skipped. */
         private String provider = "ollama";
         /** Endpoint base URL; provider default used when blank. */
         private String baseUrl;

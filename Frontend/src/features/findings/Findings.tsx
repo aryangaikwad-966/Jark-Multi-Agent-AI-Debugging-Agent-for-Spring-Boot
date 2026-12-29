@@ -9,7 +9,7 @@ interface FindingWithEvidence extends Finding {
   evidenceError?: string
 }
 
-export function Findings({ repositoryId, navigate }: { repositoryId?: number; navigate: (page: Page) => void }) {
+export function Findings({ repositoryId, navigate, onOpenSource }: { repositoryId?: number; navigate: (page: Page) => void; onOpenSource?: (filePath: string) => void }) {
   const [severity, setSeverity] = useState<FindingSeverity | 'ALL'>('ALL')
   const [module, setModule] = useState<string | null>(null)
   const [realFindings, setRealFindings] = useState<FindingWithEvidence[]>()
@@ -39,6 +39,7 @@ export function Findings({ repositoryId, navigate }: { repositoryId?: number; na
             title: item.title,
             description: item.description,
             location: `${item.filePath}${item.lineRange ? `:${item.lineRange}` : ''}`,
+            filePath: item.filePath,
             module: item.issueType.toLowerCase(),
             evidence: [],
             validationStatus: item.validationStatus,
@@ -109,6 +110,7 @@ export function Findings({ repositoryId, navigate }: { repositoryId?: number; na
           <h2>{finding.title}</h2>
           {finding.description && finding.description !== finding.title && <p>{finding.description}</p>}
           <p className="mono">{finding.location}</p>
+          {finding.filePath && onOpenSource && <p><button className="button secondary" onClick={() => onOpenSource(finding.filePath as string)}>View source</button></p>}
           <button className="module-chip" onClick={() => setModule(finding.module)}>{finding.module}</button>
         </div>
         {real.evidenceItems ? (
@@ -117,6 +119,7 @@ export function Findings({ repositoryId, navigate }: { repositoryId?: number; na
               <li key={item.id}>
                 <span className="muted">[{item.type ?? item.source ?? 'evidence'}{item.filePath ? ` · ${item.filePath}${item.lineRange ? `:${item.lineRange}` : ''}` : ''}]</span>{' '}
                 {item.content?.slice(0, 200)}
+                {item.filePath && onOpenSource && <>{' '}<button className="button secondary" onClick={() => onOpenSource(item.filePath as string)}>View source</button></>}
               </li>
             ))}
           </ul>

@@ -1,0 +1,46 @@
+# Golden-path Spring profile: pins the Ollama models and the spring.ai.ollama
+# properties, so the recorded run actually exercises the reviewer challenge.
+#
+# The default application.yml now also ships the same two Ollama models, so the
+# multi-model stage is on by default; this profile keeps them explicit and adds
+# the spring.ai.ollama settings the single-LLM loop needs. One model diagnoses,
+# the other reviews, and vice versa — pickReviewer() never assigns a model to
+# review its own diagnosis. The deterministic contradiction checks (Step 4) run
+# on every stage execution regardless of profile.
+#
+# Usage (on the live host, after pulling the models):
+#   ollama pull llama3.1
+#   ollama pull qwen2.5-coder
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local,goldenpath
+# (place this file in Backend/src/main/resources/; it is picked up by profile
+# name `goldenpath`. No secrets here — Ollama needs none.)
+
+spring:
+  ai:
+    ollama:
+      base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${SPRING_AI_OLLAMA_CHAT_MODEL:llama3.1}
+
+jark:
+  llm:
+    multi-model-enabled: true
+    models:
+      - id: model-a
+        provider: ollama
+        base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
+        model: llama3.1
+        roles: [diagnosis, review]
+      - id: model-b
+        provider: ollama
+        base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
+        model: qwen2.5-coder
+        roles: [diagnosis, review]
+      # Gemini (opt-in dedicated reviewer — set GOOGLE_API_KEY to enable it;
+      # without a key the Gemini factory reports itself unsupported and this
+      # entry is skipped, the Ollama models still run):
+      #   - id: gemini-reviewer
+      #     provider: gemini
+      #     model: gemini-2.5-flash
+      #     api-key-env: GOOGLE_API_KEY
+      #     roles: [review]

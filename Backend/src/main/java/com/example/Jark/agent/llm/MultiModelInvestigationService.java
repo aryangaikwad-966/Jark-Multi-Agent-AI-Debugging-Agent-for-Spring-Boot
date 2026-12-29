@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.Jark.agent.llm.LlmProperties.ModelSpec;
+import com.example.Jark.agent.llm.HypothesisContradictionChecker.ContradictionFinding;
 import com.example.Jark.agent.llm.dto.ChallengeVerdict;
 import com.example.Jark.agent.llm.dto.ModelDiagnosis;
 import com.example.Jark.agent.service.InvestigationToolExecutor;
@@ -52,6 +53,12 @@ import lombok.extern.slf4j.Slf4j;
  * majority vote — only deterministic evidence collected through read-only
  * tools can move a hypothesis forward. All executions, hypotheses, and
  * challenge results are persisted with full model provenance.
+ *
+ * <p>Alongside the LLM review, {@link HypothesisContradictionChecker} runs
+ * deterministic contradiction checks (pure code, no model): mutually exclusive
+ * claims about the same location, locations the evidence says do not exist,
+ * and self-contradictory diagnoses. Findings are written to the trace and
+ * handed to the reviewer as leads — they never change a verdict by themselves.
  */
 @Slf4j
 @Service
@@ -119,6 +126,7 @@ public class MultiModelInvestigationService {
 
     private final ModelRegistry modelRegistry;
     private final ModelExecutionService executionService;
+    private final HypothesisContradictionChecker contradictionChecker;
     private final InvestigationToolExecutor toolExecutor;
     private final HypothesisRepository hypothesisRepository;
     private final HypothesisEvidenceRepository hypothesisEvidenceRepository;
@@ -160,8 +168,18 @@ public class MultiModelInvestigationService {
             return List.of();
         }
 
+        // Deterministic contradiction checks (pure code, no LLM): findings are
+        // traced and handed to the reviewer as leads. They never change a
+        // verdict — evidence validation still decides.
+        List<ContradictionFinding> findings =
+                contradictionChecker.check(hypotheses, collectedEvidence);
+        persistTrace(investigation, "DECISION",
+                "Deterministic contradiction check: " + findings.size() + " finding(s)",
+                Map.of("hypothesisCount", hypotheses.size()),
+                Map.of("findings", findings.stream().map(this::findingToMap).toList()));
+
         // Phase 2: adaptive falsification rounds
-        falsify(investigation, hypotheses, context, collectedEvidence);
+        falsify(investigation, hypotheses, context, collectedEvidence, findings);
 
         long supported = hypotheses.stream()
                 .filter(h -> Hypothesis.STATUS_SUPPORTED.equals(h.getStatus())).count();
@@ -229,7 +247,8 @@ public class MultiModelInvestigationService {
     // ------------------------------------------------------------------
 
     private void falsify(Investigation investigation, List<Hypothesis> hypotheses,
-                         String baseContext, List<EvidenceItem> evidence) {
+                         String baseContext, List<EvidenceItem> evidence,
+                         List<ContradictionFinding> findings) {
         StringBuilder extraEvidence = new StringBuilder();
         List<ModelSpec> reviewers = modelRegistry.reviewModels();
         if (reviewers.isEmpty()) {
@@ -257,8 +276,12 @@ public class MultiModelInvestigationService {
                     continue;
                 }
 
+                List<ContradictionFinding> relevantFindings = findings.stream()
+                        .filter(f -> f.hypothesisKeys().contains(hypothesis.getHypothesisKey()))
+                        .toList();
                 String reviewContext = baseContext
                         + extraEvidence
+                        + deterministicBlockFor(relevantFindings)
                         + "\n\nHYPOTHESIS UNDER REVIEW:\n"
                         + hypothesis.getDiagnosis();
 
@@ -297,7 +320,10 @@ public class MultiModelInvestigationService {
                         Map.of("verdict", verdict.verdict().name(),
                                 "contradictingEvidence",
                                 verdict.contradictingEvidence() == null
-                                        ? List.of() : verdict.contradictingEvidence()));
+                                        ? List.of() : verdict.contradictingEvidence(),
+                                "deterministicFindings",
+                                relevantFindings.stream()
+                                        .map(ContradictionFinding::description).toList()));
 
                 // Evidence requests: run bounded read-only tools and feed results forward
                 if (verdict.verdict() == ChallengeVerdict.Verdict.NEEDS_MORE_INVESTIGATION
@@ -307,6 +333,34 @@ public class MultiModelInvestigationService {
                 }
             }
         }
+    }
+
+    /**
+     * Renders the deterministic findings relevant to one hypothesis as a
+     * clearly-labelled block for the reviewer LLM. The label matters: the
+     * reviewer must be able to tell what the code caught from what a model
+     * judged. Findings are leads to verify against repository evidence, never
+     * verdicts.
+     */
+    private String deterministicBlockFor(List<ContradictionFinding> relevantFindings) {
+        if (relevantFindings.isEmpty()) {
+            return "";
+        }
+        StringBuilder block = new StringBuilder(
+                "\n\nDETERMINISTIC CONTRADICTION CHECKS (computed by code, not by any model — "
+                        + "treat as leads to verify against repository evidence, not as verdicts):\n");
+        for (ContradictionFinding finding : relevantFindings) {
+            block.append("- [").append(finding.checkId()).append("] ")
+                    .append(finding.description()).append("\n");
+        }
+        return block.toString();
+    }
+
+    private Map<String, Object> findingToMap(ContradictionFinding finding) {
+        return Map.of("checkId", finding.checkId(),
+                "severity", finding.severity(),
+                "hypothesisKeys", finding.hypothesisKeys(),
+                "description", finding.description());
     }
 
     private void applyVerdict(Hypothesis hypothesis, ChallengeVerdict verdict) {

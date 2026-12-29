@@ -262,7 +262,8 @@ public class PlanGenerationService {
         changes.put("specificChanges", specificChanges);
 
         // Executable operations are emitted only when the exact annotation already
-        // appears in approved finding guidance; Jark never guesses authorization roles.
+        // appears in approved finding guidance; Jark never guesses authorization roles
+        // or which stereotype a class should carry.
         List<Map<String, String>> operations = new ArrayList<>();
         if (finding.getMethodName() != null && !finding.getMethodName().isBlank()) {
             String source = String.join("\n", Objects.toString(finding.getSuggestedRemediation(), ""),
@@ -277,6 +278,24 @@ public class PlanGenerationService {
             if (source.contains("@Transactional")) {
                 operations.add(Map.of("type", "ADD_METHOD_ANNOTATION", "method", finding.getMethodName(),
                         "annotation", "Transactional"));
+            }
+            if (source.contains("@Async")) {
+                operations.add(Map.of("type", "ADD_METHOD_ANNOTATION", "method", finding.getMethodName(),
+                        "annotation", "Async"));
+            }
+        }
+        if (finding.getClassName() != null && !finding.getClassName().isBlank()) {
+            // A class missing its Spring stereotype is never registered as a bean.
+            // Emit at most one class annotation: the first stereotype named in the
+            // approved guidance, under the same exact-mention rule as above.
+            String source = String.join("\n", Objects.toString(finding.getSuggestedRemediation(), ""),
+                    Objects.toString(finding.getDescription(), ""));
+            for (String stereotype : List.of("Service", "Component", "Repository", "RestController")) {
+                if (source.contains("@" + stereotype)) {
+                    operations.add(Map.of("type", "ADD_CLASS_ANNOTATION", "class", finding.getClassName(),
+                            "annotation", stereotype));
+                    break;
+                }
             }
         }
         changes.put("operations", operations);

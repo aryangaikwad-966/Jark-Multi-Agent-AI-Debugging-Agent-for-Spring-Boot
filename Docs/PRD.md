@@ -3,6 +3,8 @@
 **Version:** 1.0
 **Status:** 🔒 Final / Locked
 **Product:** Jark
+
+> **Amendment (29 Dec 2026, Step 7):** this document is locked, so the body below is left as written — but one constraint in it is superseded. §34 ("Do NOT Build") forbids a multi-agent architecture; the decided architecture is instead the multi-agent/multi-LLM investigation pipeline in `Docs/adr/0007-multi-agent-investigation-pipeline.md`, which supersedes ADR 0004. Everything else in this PRD still applies. Do not treat the §34 multi-agent exclusion as current.
 **Full Name:** **Jark — Agentic Java/Spring Code Review & Remediation Agent**
 **Product Type:** Agentic AI Software Engineering Platform
 **Primary Domain:** Java/Spring repositories

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { JarkAvatar } from '../../design/JarkAvatar'
 import { AgentTeam } from '../../design/AgentTeam'
 import { investigationApi, subscribeToInvestigationEvents } from '../../lib/api'
+import { workflowStageIndex } from '../../lib/status'
 import type { AgentTrace, InvestigationAnalysis, ReproductionTestView } from '../../lib/types'
 
 const TERMINAL_STATUSES = new Set(['COMPLETED', 'FAILED_INSUFFICIENT_EVIDENCE', 'REJECTED_OUT_OF_SCOPE'])
@@ -23,8 +24,8 @@ export function Investigate({ repositoryId, investigationId, onNewInvestigation 
   useEffect(() => {
     const token = localStorage.getItem('jark.accessToken')
     if (!repositoryId || !token) return
-    return subscribeToInvestigationEvents(repositoryId, token, (trace) => setTraces((current) => [...current, trace]), setStatus, setError)
-  }, [repositoryId])
+    return subscribeToInvestigationEvents(repositoryId, token, (trace) => setTraces((current) => [...current, trace]), setStatus, setError, investigationId)
+  }, [repositoryId, investigationId])
 
   useEffect(() => {
     const token = localStorage.getItem('jark.accessToken')
@@ -79,13 +80,7 @@ export function Investigate({ repositoryId, investigationId, onNewInvestigation 
     { label: 'Evidence verification', key: 'verification' },
     { label: 'Approved remediation', key: 'remediation' },
   ]
-  const activeStage = status === 'COMPLETED'
-    ? 2
-    : status === 'Investigating' || status === 'IN_PROGRESS'
-      ? analysis?.hypotheses.length ? 1 : 0
-      : status === 'AWAITING_USER_INPUT'
-        ? 0
-        : 0
+  const activeStage = workflowStageIndex(status, Boolean(analysis?.hypotheses.length))
   const diagnosisText = (diagnosis?: Record<string, unknown>) => {
     const rootCause = diagnosis?.rootCause
     return typeof rootCause === 'string' ? rootCause : 'Hypothesis'

@@ -7,6 +7,8 @@ import com.example.Jark.entity.Investigation;
 import com.example.Jark.entity.Plan;
 import com.example.Jark.repository.FindingRepository;
 import com.example.Jark.repository.PlanRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -246,6 +248,57 @@ class PlanGenerationServiceTest {
 
         verify(findingRepository).findById(1L);
         verify(planRepository).save(any(Plan.class));
+    }
+
+    @Test
+    void testGeneratePlanFromFinding_EmitsAddClassAnnotationForMissingService() throws Exception {
+        confirmedFinding.setIssueType("ARCHITECTURE");
+        confirmedFinding.setSuggestedRemediation(
+                "The bean is never registered. Suggested fix: add @Service to the class.");
+        confirmedFinding.setMethodName(null);
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(confirmedFinding));
+        when(planRepository.save(any(Plan.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Plan result = planGenerationService.generatePlanFromFinding(1L);
+
+        JsonNode operations = new ObjectMapper().readTree(result.getProposedChanges()).path("operations");
+        assertEquals(1, operations.size());
+        assertEquals("ADD_CLASS_ANNOTATION", operations.get(0).path("type").asText());
+        assertEquals("Test", operations.get(0).path("class").asText());
+        assertEquals("Service", operations.get(0).path("annotation").asText());
+    }
+
+    @Test
+    void testGeneratePlanFromFinding_EmitsAsyncAnnotationWhenGuidanceSaysSo() throws Exception {
+        confirmedFinding.setSuggestedRemediation("This call blocks the request thread. Suggested fix: add @Async.");
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(confirmedFinding));
+        when(planRepository.save(any(Plan.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Plan result = planGenerationService.generatePlanFromFinding(1L);
+
+        JsonNode operations = new ObjectMapper().readTree(result.getProposedChanges()).path("operations");
+        assertEquals(1, operations.size());
+        assertEquals("ADD_METHOD_ANNOTATION", operations.get(0).path("type").asText());
+        assertEquals("testMethod", operations.get(0).path("method").asText());
+        assertEquals("Async", operations.get(0).path("annotation").asText());
+    }
+
+    @Test
+    void testGeneratePlanFromFinding_NoClassAnnotationWithoutStereotypeMention() throws Exception {
+        confirmedFinding.setIssueType("ARCHITECTURE");
+        confirmedFinding.setSuggestedRemediation("Refactor the service layer.");
+        confirmedFinding.setDescription("Unclear layering between services.");
+        confirmedFinding.setMethodName(null);
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(confirmedFinding));
+        when(planRepository.save(any(Plan.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Plan result = planGenerationService.generatePlanFromFinding(1L);
+
+        JsonNode operations = new ObjectMapper().readTree(result.getProposedChanges()).path("operations");
+        assertTrue(operations.isEmpty());
     }
 
     // Helper method to create mock findings

@@ -1,6 +1,7 @@
 package com.example.Jark.repository;
 
 import com.example.Jark.entity.User;
+import com.example.Jark.testutil.RequiresDocker;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -15,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @DataJpaTest
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@RequiresDocker
 class UserRepositoryTest {
 
     @Autowired
