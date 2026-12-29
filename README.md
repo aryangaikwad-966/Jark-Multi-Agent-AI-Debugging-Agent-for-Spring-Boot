@@ -334,11 +334,10 @@ remediation, repair-loop oscillation guard, MCP server, git-diff/scope fixes,
 frontend analysis + IDE Live panels.
 
 **Known gaps:**
-- OpenRewrite / AI_PATCH transform strategies are stubs (AST annotation ops are live)
+- AST is the only remediation strategy (OpenRewrite / AI_PATCH stubs were removed in Step 5); AST ops are `ADD_METHOD_ANNOTATION` (`PreAuthorize` / `Transactional` / `Async`) and `ADD_CLASS_ANNOTATION` (`Service` / `Component` / `Repository` / `RestController`)
 - SSE emitters are in-memory (single instance)
 - Surefire-output parsing is Maven-specific
-- Verification runs the project's own `mvn clean verify`; projects that declare
-  checkstyle/spotbugs get those gates via their own build configuration
+- Verification runs the project's own `mvn clean verify`; gate 5 parses Surefire counts, and gate 6 passes only when a checkstyle/SpotBugs plugin the project declares actually ran — projects declaring neither get NOT-APPLICABLE for gate 6
 
 ## Technology Protection
 

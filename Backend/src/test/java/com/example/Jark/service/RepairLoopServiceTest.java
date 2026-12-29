@@ -561,8 +561,8 @@ class RepairLoopServiceTest {
         r.setUnauthorizedFilesDetected(false);
         r.setDiffMatchesPlan(true);
         r.setBuildStatus(VerificationService.STATUS_SUCCESS);
-        r.setTestStatus(VerificationService.STATUS_PASSED_ANALYSIS);
-        r.setStaticAnalysisStatus(VerificationService.STATUS_PASSED_ANALYSIS);
+        r.setTestStatus(VerificationService.STATUS_PASSED);
+        r.setStaticAnalysisStatus(VerificationService.STATUS_PASSED);
         r.setUnexpectedModifications(false);
         return r;
     }

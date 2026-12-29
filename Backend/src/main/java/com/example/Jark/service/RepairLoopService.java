@@ -317,7 +317,9 @@ public class RepairLoopService {
         if (!"PASSED".equals(result.getTestStatus())) {
             return FAILURE_TEST_FAILURE;
         }
-        if (!"PASSED".equals(result.getStaticAnalysisStatus())) {
+        // NOT-APPLICABLE is not a failure: the project declares no tool to repair.
+        if (!"PASSED".equals(result.getStaticAnalysisStatus())
+                && !"NOT_APPLICABLE".equals(result.getStaticAnalysisStatus())) {
             return FAILURE_STATIC_ANALYSIS;
         }
 

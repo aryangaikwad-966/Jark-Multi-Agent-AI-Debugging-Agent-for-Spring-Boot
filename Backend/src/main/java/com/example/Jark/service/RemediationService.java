@@ -38,11 +38,13 @@ public class RemediationService {
     private final ExecutionEventService executionEventService;
 
     /**
-     * Transformation strategy constants.
+     * Transformation strategy constant. AST is the only supported strategy:
+     * OpenRewrite and AI_PATCH were removed in JARK step 5 — both were
+     * UnsupportedOperationException stubs presented as supported strategies,
+     * and OpenRewrite would need a new dependency plus recipe wiring that
+     * cannot be verified here.
      */
     public static final String STRATEGY_AST = "AST";
-    public static final String STRATEGY_OPENREWRITE = "OPENREWRITE";
-    public static final String STRATEGY_AI_PATCH = "AI_PATCH";
 
     /**
      * Remediation status constants.
@@ -69,7 +71,15 @@ public class RemediationService {
 
         long startTime = System.currentTimeMillis();
 
-        // Verify approval first
+        // Verify approval first. Repository context is deliberately null: no
+        // canonical value exists. ApprovalService stores whatever free-form
+        // string the approving client sent (ApprovalController forwards the
+        // request param; the frontend sends none), so passing a guessed value
+        // such as the repository URL could falsely reject a legitimate
+        // approval when the formats differ. The check is skipped when either
+        // side is null, while the workspace-context check below still runs
+        // and the controller enforces ownership plus plan-belongs-to-repository
+        // before this call.
         Approval approval = approvalService.verifyApprovalForRemediation(
                 planId, null, workspacePath);
 
@@ -139,10 +149,9 @@ public class RemediationService {
 
     /**
      * Determines the transformation strategy based on the plan.
+     * AST is the only supported strategy.
      */
     private String determineTransformationStrategy(Plan plan) {
-        // Priority: AST > OpenRewrite > AI Patch
-        // For now, default to AST for Java/Spring transformations
         return STRATEGY_AST;
     }
 
@@ -151,20 +160,10 @@ public class RemediationService {
      */
     private void applyTransformation(Remediation remediation, Plan plan, String workspacePath) {
         String strategy = remediation.getTransformationStrategy();
-
-        switch (strategy) {
-            case STRATEGY_AST:
-                applyAstTransformation(remediation, plan, workspacePath);
-                break;
-            case STRATEGY_OPENREWRITE:
-                applyOpenRewriteTransformation(remediation, plan, workspacePath);
-                break;
-            case STRATEGY_AI_PATCH:
-                applyAiPatchTransformation(remediation, plan, workspacePath);
-                break;
-            default:
-                throw new IllegalArgumentException("Unknown transformation strategy: " + strategy);
+        if (!STRATEGY_AST.equals(strategy)) {
+            throw new IllegalArgumentException("Unknown transformation strategy: " + strategy);
         }
+        applyAstTransformation(remediation, plan, workspacePath);
     }
 
     /**
@@ -201,24 +200,6 @@ public class RemediationService {
             log.error("Failed to serialize modified files: {}", e.getMessage());
             remediation.setModifiedFiles("[]");
         }
-    }
-
-    /**
-     * Applies OpenRewrite transformation.
-     */
-    private void applyOpenRewriteTransformation(Remediation remediation, Plan plan, String workspacePath) {
-        log.info("Applying OpenRewrite transformation for plan ID {}", plan.getId());
-        // TODO: Implement OpenRewrite integration
-        throw new UnsupportedOperationException("OpenRewrite transformation not yet implemented");
-    }
-
-    /**
-     * Applies AI-generated patch transformation.
-     */
-    private void applyAiPatchTransformation(Remediation remediation, Plan plan, String workspacePath) {
-        log.info("Applying AI patch transformation for plan ID {}", plan.getId());
-        // TODO: Implement AI patch integration
-        throw new UnsupportedOperationException("AI patch transformation not yet implemented");
     }
 
     /**

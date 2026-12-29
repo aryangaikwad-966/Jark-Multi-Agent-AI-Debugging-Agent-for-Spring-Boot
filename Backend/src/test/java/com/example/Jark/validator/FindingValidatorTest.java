@@ -202,6 +202,41 @@ class FindingValidatorTest {
     }
 
     @Test
+    void testValidateFinding_Positive_DependencyEvidence() {
+        // Graph-only evidence: the DEPENDENCY branch of the validator accepts
+        // it, so it must first pass Evidence.isValid() instead of being skipped.
+        Evidence dependencyEvidence = new Evidence();
+        dependencyEvidence.setEvidenceSource("GRAPH");
+        dependencyEvidence.setEvidenceType("DEPENDENCY");
+        dependencyEvidence.setContent("{\"dependencies\":[\"UserService -> OrderService\"]}");
+        finding.getEvidence().add(dependencyEvidence);
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Finding result = findingValidator.validateFinding(1L);
+
+        assertEquals(FindingValidator.CONFIRMED, result.getValidationStatus());
+    }
+
+    @Test
+    void testValidateFinding_Negative_DependencyEvidenceWithoutContent() {
+        Evidence dependencyEvidence = new Evidence();
+        dependencyEvidence.setEvidenceSource("GRAPH");
+        dependencyEvidence.setEvidenceType("DEPENDENCY");
+        dependencyEvidence.setContent("");
+        finding.getEvidence().add(dependencyEvidence);
+
+        when(findingRepository.findById(1L)).thenReturn(Optional.of(finding));
+        when(findingRepository.save(any(Finding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Finding result = findingValidator.validateFinding(1L);
+
+        assertEquals(FindingValidator.REJECTED, result.getValidationStatus());
+        assertTrue(result.getExplanation().contains("No valid evidence found"));
+    }
+
+    @Test
     void testValidateFinding_Positive_SemanticChunkEvidence() {
         // Clear finding fields that would trigger AST or file validation
         finding.setClassName(null);

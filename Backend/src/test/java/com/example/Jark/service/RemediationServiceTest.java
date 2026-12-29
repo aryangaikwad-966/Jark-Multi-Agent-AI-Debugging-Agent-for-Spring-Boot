@@ -14,6 +14,7 @@ import com.example.Jark.entity.Remediation;
 import com.example.Jark.repository.PlanRepository;
 import com.example.Jark.repository.RemediationRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -99,8 +100,6 @@ class RemediationServiceTest {
     @Test
     void testTransformationStrategyConstants() {
         assertEquals("AST", RemediationService.STRATEGY_AST);
-        assertEquals("OPENREWRITE", RemediationService.STRATEGY_OPENREWRITE);
-        assertEquals("AI_PATCH", RemediationService.STRATEGY_AI_PATCH);
     }
 
     @Test
@@ -153,5 +152,61 @@ class RemediationServiceTest {
         assertThrows(IllegalStateException.class,
                 () -> service.applyRemediation(7L, null, workspace.toString()));
         assertEquals(originalContent, Files.readString(outsideFile));
+    }
+
+    @Test
+    void applyRemediationAppliesClassAnnotationAndDiffShowsChange() throws Exception {
+        Path workspace = Files.createDirectory(tempDir.resolve("workspace"));
+        Path target = workspace.resolve("OrderService.java");
+        Files.writeString(target, """
+                package com.example;
+                public class OrderService {
+                    public void placeOrder() { }
+                }
+                """);
+        try (Git git = Git.init().setDirectory(workspace.toFile()).call()) {
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("init").call();
+        }
+
+        Plan plan = new Plan();
+        plan.setId(7L);
+        plan.setAffectedFiles("[\"OrderService.java\"]");
+        plan.setProposedChanges("""
+                {"operations":[{"type":"ADD_CLASS_ANNOTATION","class":"OrderService","annotation":"Service"}]}
+                """);
+
+        ApprovalService approvalService = mock(ApprovalService.class);
+        PlanRepository planRepository = mock(PlanRepository.class);
+        RemediationRepository remediationRepository = mock(RemediationRepository.class);
+        RollbackService rollbackService = mock(RollbackService.class);
+        MetricsService metricsService = mock(MetricsService.class);
+        ExecutionEventService executionEventService = mock(ExecutionEventService.class);
+        AstAnalysisService astAnalysisService = mock(AstAnalysisService.class);
+
+        when(approvalService.verifyApprovalForRemediation(7L, null, workspace.toString()))
+                .thenReturn(new Approval());
+        when(planRepository.findById(7L)).thenReturn(Optional.of(plan));
+        when(remediationRepository.save(any(Remediation.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        RemediationService service = new RemediationService(
+                remediationRepository,
+                planRepository,
+                approvalService,
+                astAnalysisService,
+                new ObjectMapper(),
+                rollbackService,
+                metricsService,
+                executionEventService);
+
+        Remediation result = service.applyRemediation(7L, null, workspace.toString());
+
+        assertEquals(RemediationService.STATUS_COMPLETED, result.getStatus());
+        assertTrue(Files.readString(target).contains("@Service"));
+        assertTrue(Files.readString(target).contains("org.springframework.stereotype.Service"));
+        assertTrue(result.getDiff().contains("@Service"),
+                "diff must show the applied annotation: " + result.getDiff());
+        assertTrue(result.getDiff().contains("OrderService.java"));
     }
 }

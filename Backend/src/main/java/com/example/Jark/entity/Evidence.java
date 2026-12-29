@@ -114,13 +114,17 @@ public class Evidence {
             return false;
         }
         
-        // Type-specific validation
+        // Type-specific validation. DEPENDENCY evidence is graph-based: the
+        // GraphTools result is carried as content (see EvidenceItem, whose
+        // constructor requires non-blank content), so content is the check —
+        // the same shape as SEMANTIC_CHUNK. Without this branch the validator's
+        // DEPENDENCY case could never be reached.
         return switch (evidenceType) {
             case "CLASS_NODE", "METHOD_NODE", "ANNOTATION" -> 
                 className != null && !className.isBlank();
             case "FILE_CONTENT" -> 
                 filePath != null && !filePath.isBlank();
-            case "SEMANTIC_CHUNK" ->
+            case "SEMANTIC_CHUNK", "DEPENDENCY" ->
                 content != null && !content.isBlank();
             default -> false;
         };

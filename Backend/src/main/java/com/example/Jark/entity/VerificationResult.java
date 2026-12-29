@@ -123,7 +123,9 @@ public class VerificationResult {
     private LocalDateTime updatedAt;
     
     /**
-     * Checks if all 7 gates passed.
+     * Checks if all 7 gates passed. Gate 6 counts as passed when it is
+     * NOT-APPLICABLE: a project declaring no static-analysis tool has
+     * nothing to fail there.
      */
     public boolean allGatesPassed() {
         return intendedFilesModified &&
@@ -131,7 +133,7 @@ public class VerificationResult {
                diffMatchesPlan &&
                "SUCCESS".equals(buildStatus) &&
                "PASSED".equals(testStatus) &&
-               "PASSED".equals(staticAnalysisStatus) &&
+               ("PASSED".equals(staticAnalysisStatus) || "NOT_APPLICABLE".equals(staticAnalysisStatus)) &&
                !unexpectedModifications;
     }
     
