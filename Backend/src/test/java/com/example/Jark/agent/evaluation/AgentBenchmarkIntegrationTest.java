@@ -16,11 +16,13 @@ import com.example.Jark.entity.CodeRepository;
 import com.example.Jark.entity.User;
 import com.example.Jark.repository.CodeRepositoryRepository;
 import com.example.Jark.repository.UserRepository;
+import com.example.Jark.testutil.RequiresDocker;
 
 import lombok.extern.slf4j.Slf4j;
 
 @SpringBootTest
 @ActiveProfiles("test")
+@RequiresDocker
 @Slf4j
 class AgentBenchmarkIntegrationTest {
 
