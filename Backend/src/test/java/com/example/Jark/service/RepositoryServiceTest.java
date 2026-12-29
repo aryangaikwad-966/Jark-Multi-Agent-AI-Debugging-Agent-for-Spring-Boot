@@ -7,6 +7,7 @@ import com.example.Jark.entity.User;
 import com.example.Jark.exception.ResourceNotFoundException;
 import com.example.Jark.repository.CodeRepositoryRepository;
 import com.example.Jark.repository.UserRepository;
+import com.example.Jark.service.rag.RagService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,6 +39,9 @@ class RepositoryServiceTest {
 
     @Mock
     private RepositoryValidator repositoryValidator;
+
+    @Mock
+    private RagService ragService;
 
     @InjectMocks
     private RepositoryService repositoryService;
@@ -103,6 +107,58 @@ class RepositoryServiceTest {
         when(repositoryRepository.existsByUserIdAndUrl(1L, "https://github.com/test/repo.git")).thenReturn(true);
 
         assertThrows(IllegalArgumentException.class, () -> repositoryService.registerRepository(request, 1L));
+    }
+
+    @Test
+    void ingestRepository_WhenValidationPasses_ShouldIndexRepositoryAndMarkReady() {
+        // Arrange
+        CodeRepository repo = new CodeRepository();
+        repo.setId(100L);
+        repo.setUrl("https://github.com/test/repo.git");
+        repo.setBranch("main");
+        repo.setStatus("CLONING");
+
+        Path workspacePath = Path.of("/tmp/test");
+        when(repositoryRepository.findById(100L)).thenReturn(Optional.of(repo));
+        when(workspaceManager.allocateWorkspace(100L)).thenReturn(workspacePath);
+        when(repositoryValidator.validateJavaSpringProject(eq(workspacePath), any())).thenReturn(true);
+
+        // Act
+        repositoryService.ingestRepository(100L);
+
+        // Assert: indexing ran on the cloned workspace and the repo is READY.
+        verify(ragService).indexRepository(100L, workspacePath);
+        assertEquals("READY", repo.getStatus());
+        assertEquals(workspacePath.toString(), repo.getLocalPath());
+        verify(workspaceManager, never()).cleanupWorkspace(any(Path.class));
+        verify(repositoryRepository).save(repo);
+    }
+
+    @Test
+    void ingestRepository_WhenIndexingFails_ShouldMarkIndexFailedAndKeepWorkspace() {
+        // Arrange
+        CodeRepository repo = new CodeRepository();
+        repo.setId(100L);
+        repo.setUrl("https://github.com/test/repo.git");
+        repo.setBranch("main");
+        repo.setStatus("CLONING");
+
+        Path workspacePath = Path.of("/tmp/test");
+        when(repositoryRepository.findById(100L)).thenReturn(Optional.of(repo));
+        when(workspaceManager.allocateWorkspace(100L)).thenReturn(workspacePath);
+        when(repositoryValidator.validateJavaSpringProject(eq(workspacePath), any())).thenReturn(true);
+        when(ragService.indexRepository(100L, workspacePath))
+                .thenThrow(new RuntimeException("vector store unavailable"));
+
+        // Act
+        repositoryService.ingestRepository(100L);
+
+        // Assert: the failure is persisted as INDEX_FAILED (never READY),
+        // and the valid clone is kept so indexing can be retried.
+        assertEquals("INDEX_FAILED", repo.getStatus());
+        assertEquals(workspacePath.toString(), repo.getLocalPath());
+        verify(workspaceManager, never()).cleanupWorkspace(any(Path.class));
+        verify(repositoryRepository).save(repo);
     }
 
     @Test

@@ -16,7 +16,7 @@ public class RepositoryStatusResponse {
     
     private Long id;
     private String name;
-    private String status; // "PENDING", "CLONING", "VALIDATING", "READY", "FAILED"
+    private String status; // "PENDING", "CLONING", "VALIDATING", "READY", "FAILED", "INDEX_FAILED"
     private boolean isJavaSpring;
     private List<String> detectedTechnologies;
     private String errorMessage;
