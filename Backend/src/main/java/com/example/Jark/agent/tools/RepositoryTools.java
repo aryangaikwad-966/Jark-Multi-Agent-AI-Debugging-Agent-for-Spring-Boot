@@ -131,8 +131,11 @@ public class RepositoryTools {
                     return errorListFiles("Access denied: path outside repository workspace");
                 }
                 
-                // List files with basic information
+                // List files and subdirectories with basic information.
+                // Directories are listed separately so a file browser can
+                // navigate the tree; the agent tool only consumes `files`.
                 List<FileInfo> files;
+                List<String> directories;
                 try {
                     files = Files.list(requestedPath)
                             .filter(Files::isRegularFile)
@@ -151,12 +154,17 @@ public class RepositoryTools {
                             })
                             .filter(Objects::nonNull)
                             .collect(Collectors.toList());
+                    directories = Files.list(requestedPath)
+                            .filter(Files::isDirectory)
+                            .map(path -> workspacePath.relativize(path).toString())
+                            .sorted()
+                            .collect(Collectors.toList());
                 } catch (Exception e) {
                     log.error("Failed to list files in directory", e);
                     return errorListFiles("Failed to list files: " + e.getMessage());
                 }
-                
-                return successListFiles(files, requestedPath.toString());
+
+                return successListFiles(files, directories, requestedPath.toString());
                 
             } catch (ResourceNotFoundException e) {
                 log.error("Repository not found", e);
@@ -191,6 +199,7 @@ public class RepositoryTools {
             boolean success,
             String message,
             List<FileInfo> files,
+            List<String> directories,
             String directoryPath
     ) {}
 
@@ -210,11 +219,11 @@ public class RepositoryTools {
         return new ReadFileResponse(false, message, null, null);
     }
 
-    private static ListFilesResponse successListFiles(List<FileInfo> files, String directoryPath) {
-        return new ListFilesResponse(true, "Files listed successfully", files, directoryPath);
+    private static ListFilesResponse successListFiles(List<FileInfo> files, List<String> directories, String directoryPath) {
+        return new ListFilesResponse(true, "Files listed successfully", files, directories, directoryPath);
     }
 
     private static ListFilesResponse errorListFiles(String message) {
-        return new ListFilesResponse(false, message, null, null);
+        return new ListFilesResponse(false, message, null, null, null);
     }
 }

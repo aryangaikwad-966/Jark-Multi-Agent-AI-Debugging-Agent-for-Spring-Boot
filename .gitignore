@@ -58,3 +58,6 @@ pnpm-debug.log*
 
 # MacOS
 .DS_Store
+
+# Runtime logs (never commit)
+Backend/logs/

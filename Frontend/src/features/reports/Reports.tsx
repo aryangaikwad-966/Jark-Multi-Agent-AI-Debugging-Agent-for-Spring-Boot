@@ -11,6 +11,9 @@ export function Reports({ repositoryId, investigationId }: { repositoryId?: numb
   const [message, setMessage] = useState<string>()
   const [evaluationMessage, setEvaluationMessage] = useState<string>()
   const [loadingReportId, setLoadingReportId] = useState<number>()
+  const [benchmarkKind, setBenchmarkKind] = useState<'agent' | 'retrieval' | 'ablation' | 'comparison'>()
+  const [benchmarkResult, setBenchmarkResult] = useState<string>()
+  const [benchmarkError, setBenchmarkError] = useState<string>()
   const token = localStorage.getItem('jark.accessToken')
   useEffect(() => {
     if (!repositoryId || !token) return
@@ -35,6 +38,31 @@ export function Reports({ repositoryId, investigationId }: { repositoryId?: numb
       setReport(undefined)
       setMessage(reason instanceof Error ? reason.message : 'Unable to load the investigation report.')
     } finally { setLoadingReportId(undefined) }
+  }, [repositoryId, token])
+  /**
+   * Benchmark buttons RUN the benchmark live against the backend — they do
+   * not fetch a stored report. The agent benchmark needs the configured
+   * models, retrieval/ablation need an indexed repository, and the full
+   * comparison runs the agent benchmark twice, so it is the slowest. Do not
+   * run one while an investigation is in flight: the comparison temporarily
+   * flips the shared LLM configuration.
+   */
+  const runBenchmark = useCallback(async (kind: 'agent' | 'retrieval' | 'ablation' | 'comparison') => {
+    if (!repositoryId || !token) return
+    try {
+      setBenchmarkKind(kind)
+      setBenchmarkError(undefined)
+      setBenchmarkResult(undefined)
+      const run = kind === 'agent' ? evaluationApi.agentMarkdown
+        : kind === 'retrieval' ? evaluationApi.retrievalMarkdown
+        : kind === 'ablation' ? evaluationApi.ablationMarkdown
+        : evaluationApi.comparisonMarkdown
+      setBenchmarkResult(await run(repositoryId, token))
+    } catch (reason) {
+      setBenchmarkError(reason instanceof Error ? reason.message : 'Unable to run this benchmark.')
+    } finally {
+      setBenchmarkKind(undefined)
+    }
   }, [repositoryId, token])
   useEffect(() => {
     if (!repositoryId || !token || !investigationId) return
@@ -79,6 +107,19 @@ export function Reports({ repositoryId, investigationId }: { repositoryId?: numb
           )}
         </section>
       )}
+      <section className="panel">
+        <h2>Benchmarks</h2>
+        <p className="muted">Each button runs the benchmark live against this repository and shows the markdown report — nothing here is a stored result. The agent benchmark needs the configured models; retrieval and ablation need an indexed repository; the full comparison runs the agent benchmark twice (single-model, then multi-model + reviewer) and is the slowest. Do not run one while an investigation is in flight.</p>
+        <div className="actions">
+          {(['agent', 'retrieval', 'ablation', 'comparison'] as const).map((kind) => (
+            <button key={kind} className="button secondary" disabled={Boolean(benchmarkKind)} onClick={() => void runBenchmark(kind)}>
+              {benchmarkKind === kind ? `Running ${kind}…` : `Run ${kind} benchmark`}
+            </button>
+          ))}
+        </div>
+        {benchmarkError && <p className="notice" role="alert">Benchmark failed: {benchmarkError}</p>}
+        {benchmarkResult && <pre className="code-block">{benchmarkResult}</pre>}
+      </section>
       <section className="panel">
         <h2>Investigation reports</h2>
         <p className="muted">Select a saved investigation to load its persisted lifecycle report.</p>

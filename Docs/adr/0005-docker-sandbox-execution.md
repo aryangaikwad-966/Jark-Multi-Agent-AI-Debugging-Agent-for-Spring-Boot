@@ -16,7 +16,7 @@ stdout/stderr capture and timeout enforcement; containers are destroyed in `fina
 
 ## Consequences
 
-- `mvn clean verify` + `checkstyle:check` + `spotbugs:check` run against the mutated workspace.
+- `mvn clean verify` runs against the mutated workspace. `checkstyle:check` / `spotbugs:check` run only when the target project itself declares those plugins: verification gate 6 passes only if a declared plugin actually ran, and is NOT_APPLICABLE when the project declares neither (see `VerificationGateChecks`, Step 5). Do not claim the sandbox runs checkstyle/SpotBugs unconditionally.
 - Verification gates (intended files, scope, diff-match, build, tests, static analysis,
   unexpected modifications) are computed from real `git diff` evidence.
 - Requires Docker at runtime; CI provides it via service containers/Testcontainers.

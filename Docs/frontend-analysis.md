@@ -1,5 +1,7 @@
 # Jark Frontend Analysis
 
+> **Status (29 Dec 2026, Step 7): SUPERSEDED as a description of the frontend.** This document is the Phase 1 analysis only: it describes the frontend as it was before VXC-240–VXC-243 — an unmodified Vite starter with empty `.tsx` placeholders, no test runner, no router, and no backend API surface. None of that is true anymore. The implemented frontend lives in `Frontend/src/` (React 19 + TypeScript + Vite, hash routing, Vitest, real REST + SSE client in `src/lib/api.ts`, source viewer, model-settings UI) — see `Frontend/README.md` and `README.md` (Frontend section). This file is kept as the historical Phase 1 analysis; do not quote its "current implementation" tables as the state of the code.
+
 ## Scope and source-material note
 
 The paths named in the request are not present verbatim. The equivalent source material in this repository is:

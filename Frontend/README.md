@@ -24,8 +24,8 @@ generate lifecycle reports.
 ## Structure
 
 - `src/app` — shell, routing (hash-based), layout
-- `src/features` — landing, connect, analysis, overview, investigate, findings, plans,
-  execution, reports
+- `src/features` — landing, connect, analysis, overview, investigate, findings, source viewer, plans,
+  execution (incl. IDE live view + diff viewer), verification, reports, history, settings (incl. live model configuration)
 - `src/lib` — API client (`api.ts`), types, status helpers
 - `src/design` — JarkAvatar and UI primitives
 - `e2e/` — Playwright specs + in-memory backend mock (`mockApi.ts`)

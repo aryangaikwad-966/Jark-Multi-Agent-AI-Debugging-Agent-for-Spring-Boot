@@ -11,6 +11,7 @@ export type Page =
   | 'reports'
   | 'history'
   | 'settings'
+  | 'source'
 
 export type AvatarState =
   | 'sleeping'
@@ -45,6 +46,7 @@ export interface Finding {
   title: string
   description?: string
   location: string
+  filePath?: string
   module: string
   evidence: string[]
   status: 'Evidence-backed' | 'Generated' | 'Investigated'
@@ -54,7 +56,7 @@ export interface Finding {
 export interface RepositoryStatus {
   id: number
   name: string
-  status: 'PENDING' | 'CLONING' | 'VALIDATING' | 'READY' | 'FAILED'
+  status: 'PENDING' | 'CLONING' | 'VALIDATING' | 'READY' | 'FAILED' | 'INDEX_FAILED'
   isJavaSpring: boolean
   detectedTechnologies: string[]
   errorMessage?: string
@@ -70,6 +72,7 @@ export interface ApiEnvelope<T> {
 
 export interface AgentTrace {
   id: number
+  investigationId?: number
   stepType: string
   description: string
   observation?: string
@@ -289,4 +292,49 @@ export interface RemediationEvaluationReport {
   generatedAt: string
   metrics: RemediationEvaluationMetrics
   cases: RemediationCaseResult[]
+}
+
+export interface RepositoryFileInfo {
+  relativePath: string
+  fileName: string
+  size: number
+  lastModified: string
+}
+
+export interface RepositoryDirectoryListing {
+  success: boolean
+  message: string
+  files: RepositoryFileInfo[] | null
+  directories: string[] | null
+  directoryPath: string | null
+}
+
+export interface RepositoryFileContent {
+  success: boolean
+  message: string
+  content: string | null
+  filePath: string | null
+}
+
+export interface LlmModelView {
+  id: string
+  provider: string
+  model: string
+  roles: string[]
+  timeoutMs: number
+  available: boolean
+}
+
+export interface LlmBudgetsView {
+  maxModelCalls: number
+  maxChallengeRounds: number
+  maxHypotheses: number
+  maxConcurrentModels: number
+}
+
+export interface LlmConfigResponse {
+  multiModelEnabled: boolean
+  multiModelActive: boolean
+  models: LlmModelView[]
+  budgets: LlmBudgetsView
 }

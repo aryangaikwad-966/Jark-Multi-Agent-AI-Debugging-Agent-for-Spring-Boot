@@ -1,4 +1,4 @@
-import type { AgentTrace, ApiEnvelope, ApiFinding, EngineeringPlan, EngineeringReport, EvidenceItem, ExecutionEventPayload, InvestigationAnalysis, InvestigationSummary, Remediation, RemediationEvaluationReport, RepositoryInfo, RepositoryStatus, ReproductionTestView, VerificationResult } from './types'
+import type { AgentTrace, ApiEnvelope, ApiFinding, EngineeringPlan, EngineeringReport, EvidenceItem, ExecutionEventPayload, InvestigationAnalysis, InvestigationSummary, LlmConfigResponse, Remediation, RemediationEvaluationReport, RepositoryDirectoryListing, RepositoryFileContent, RepositoryInfo, RepositoryStatus, ReproductionTestView, VerificationResult } from './types'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
 
@@ -12,7 +12,10 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
       ...init.headers,
     },
   })
-  const body = (await response.json()) as ApiEnvelope<T>
+  // Some successful responses carry no body (e.g. a void envelope); only
+  // parse JSON when there is actually something to parse.
+  const text = await response.text()
+  const body = (text ? JSON.parse(text) : { success: response.ok }) as ApiEnvelope<T>
   if (!response.ok || body.success === false) {
     throw new Error(body.message ?? 'The request could not be completed.')
   }
@@ -29,6 +32,17 @@ export const repositoryApi = {
   get: (id: number, token: string) => request<RepositoryInfo>(`/api/v1/repositories/${id}`, {}, token),
   status: (id: number, token: string) => request<RepositoryStatus>(`/api/v1/repositories/${id}/status`, {}, token),
   remove: (id: number, token: string) => request<void>(`/api/v1/repositories/${id}`, { method: 'DELETE' }, token),
+}
+
+export const repositoryFileApi = {
+  list: (repositoryId: number, path: string, token: string) =>
+    request<RepositoryDirectoryListing>(`/api/v1/repositories/${repositoryId}/files?path=${encodeURIComponent(path)}`, {}, token),
+  read: (repositoryId: number, path: string, token: string) =>
+    request<RepositoryFileContent>(`/api/v1/repositories/${repositoryId}/files/content?path=${encodeURIComponent(path)}`, {}, token),
+}
+
+export const llmApi = {
+  config: (token: string) => request<LlmConfigResponse>('/api/v1/llm/models', {}, token),
 }
 
 export const authApi = {
@@ -82,6 +96,17 @@ export const reportApi = {
 
 export const evaluationApi = {
   remediation: (repositoryId: number, token: string) => request<RemediationEvaluationReport>(`/api/v1/repositories/${repositoryId}/evaluations/remediation`, {}, token),
+  /**
+   * Benchmark endpoints RUN the benchmark live against the backend (they do
+   * not return a stored report): the agent benchmark needs the configured
+   * models, retrieval/ablation need an indexed repository, and the
+   * comparison runs the agent benchmark twice. `format=markdown` returns
+   * the report as a string.
+   */
+  agentMarkdown: (repositoryId: number, token: string) => request<string>(`/api/v1/repositories/${repositoryId}/evaluations/agent?format=markdown`, {}, token),
+  retrievalMarkdown: (repositoryId: number, token: string) => request<string>(`/api/v1/repositories/${repositoryId}/evaluations/retrieval?format=markdown`, {}, token),
+  ablationMarkdown: (repositoryId: number, token: string) => request<string>(`/api/v1/repositories/${repositoryId}/evaluations/ablation?format=markdown`, {}, token),
+  comparisonMarkdown: (repositoryId: number, token: string) => request<string>(`/api/v1/repositories/${repositoryId}/evaluations/comparison?format=markdown`, {}, token),
 }
 
 /**
@@ -133,7 +158,16 @@ export function subscribeToExecutionEvents(
   return () => controller.abort()
 }
 
-export function subscribeToInvestigationEvents(repositoryId: number, token: string, onTrace: (trace: AgentTrace) => void, onStatus: (status: string) => void, onError: (message: string) => void) {
+/**
+ * The investigation stream is repository-scoped: the backend publishes every
+ * investigation's traces and statuses to all subscribers of the repository.
+ * When `investigationId` is known, traces and statuses for other
+ * investigations are dropped here so they never leak into the open
+ * investigation's log. Without it (a just-started investigation whose id is
+ * not known yet) every event is shown; the view clears its log on submit, so
+ * only events arriving after the submit are visible.
+ */
+export function subscribeToInvestigationEvents(repositoryId: number, token: string, onTrace: (trace: AgentTrace) => void, onStatus: (status: string) => void, onError: (message: string) => void, investigationId?: number) {
   const controller = new AbortController()
   void (async () => {
     try {
@@ -152,8 +186,16 @@ export function subscribeToInvestigationEvents(repositoryId: number, token: stri
           const name = event.match(/^event: ?(.+)$/m)?.[1]
           const rawData = event.match(/^data: ?(.+)$/m)?.[1]
           if (!name || !rawData) continue
-          if (name === 'trace') onTrace(JSON.parse(rawData) as AgentTrace)
-          if (name === 'status') onStatus((JSON.parse(rawData) as { status: string }).status)
+          if (name === 'trace') {
+            const trace = JSON.parse(rawData) as AgentTrace
+            if (investigationId !== undefined && trace.investigationId !== undefined && trace.investigationId !== investigationId) continue
+            onTrace(trace)
+          }
+          if (name === 'status') {
+            const payload = JSON.parse(rawData) as { investigationId?: number; status: string }
+            if (investigationId !== undefined && payload.investigationId !== undefined && payload.investigationId !== investigationId) continue
+            onStatus(payload.status)
+          }
         }
       }
     } catch (reason) {
