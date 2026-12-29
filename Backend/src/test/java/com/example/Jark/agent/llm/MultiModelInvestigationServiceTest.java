@@ -8,10 +8,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
@@ -21,6 +24,7 @@ import org.springframework.ai.chat.prompt.Prompt;
 
 import com.example.Jark.agent.llm.LlmProperties.ModelSpec;
 import com.example.Jark.agent.service.InvestigationToolExecutor;
+import com.example.Jark.entity.AgentTrace;
 import com.example.Jark.entity.ChallengeResult;
 import com.example.Jark.entity.CodeRepository;
 import com.example.Jark.entity.Hypothesis;
@@ -49,6 +53,8 @@ class MultiModelInvestigationServiceTest {
     private HypothesisEvidenceRepository hypothesisEvidenceRepository;
     private ChallengeResultRepository challengeResultRepository;
     private ModelExecutionRepository modelExecutionRepository;
+    private AgentTraceRepository traceRepository;
+    private HypothesisContradictionChecker contradictionChecker;
     private MultiModelInvestigationService service;
     private Investigation investigation;
 
@@ -59,11 +65,12 @@ class MultiModelInvestigationServiceTest {
         hypothesisEvidenceRepository = mock(HypothesisEvidenceRepository.class);
         challengeResultRepository = mock(ChallengeResultRepository.class);
         modelExecutionRepository = mock(ModelExecutionRepository.class);
-        AgentTraceRepository traceRepository = mock(AgentTraceRepository.class);
+        traceRepository = mock(AgentTraceRepository.class);
         when(traceRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         InvestigationEventService eventService = mock(InvestigationEventService.class);
         RagService ragService = mock(RagService.class);
         InvestigationToolExecutor toolExecutor = mock(InvestigationToolExecutor.class);
+        contradictionChecker = new HypothesisContradictionChecker(new ObjectMapper());
 
         when(hypothesisRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(challengeResultRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -80,7 +87,7 @@ class MultiModelInvestigationServiceTest {
         registry = new ModelRegistry(properties, List.of());
         executionService = new ModelExecutionService(registry);
         service = new MultiModelInvestigationService(
-                registry, executionService, toolExecutor,
+                registry, executionService, contradictionChecker, toolExecutor,
                 hypothesisRepository, hypothesisEvidenceRepository,
                 challengeResultRepository, modelExecutionRepository,
                 traceRepository, eventService, ragService, new ObjectMapper());
@@ -132,10 +139,11 @@ class MultiModelInvestigationServiceTest {
         };
         registry = new ModelRegistry(properties, List.of(factory));
         executionService = new ModelExecutionService(registry);
-        AgentTraceRepository traceRepository = mock(AgentTraceRepository.class);
+        traceRepository = mock(AgentTraceRepository.class);
         when(traceRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         service = new MultiModelInvestigationService(
-                registry, executionService, mock(InvestigationToolExecutor.class),
+                registry, executionService, contradictionChecker,
+                mock(InvestigationToolExecutor.class),
                 hypothesisRepository, hypothesisEvidenceRepository,
                 challengeResultRepository, modelExecutionRepository,
                 traceRepository, mock(InvestigationEventService.class),
@@ -170,7 +178,7 @@ class MultiModelInvestigationServiceTest {
         registry = new ModelRegistry(properties, List.of());
         executionService = new ModelExecutionService(registry);
         service = new MultiModelInvestigationService(registry, executionService,
-                mock(InvestigationToolExecutor.class), hypothesisRepository,
+                contradictionChecker, mock(InvestigationToolExecutor.class), hypothesisRepository,
                 hypothesisEvidenceRepository, challengeResultRepository, modelExecutionRepository,
                 mock(AgentTraceRepository.class), mock(InvestigationEventService.class),
                 mock(RagService.class), new ObjectMapper());
@@ -311,5 +319,117 @@ class MultiModelInvestigationServiceTest {
         long executions = result.stream().map(Hypothesis::getProposals)
                 .mapToLong(List::size).sum();
         assertTrue(executions <= 1, "budget must cap total model executions");
+    }
+
+    private static String supportedVerdictJson() {
+        // No hypothesisId: parseVerdict fills it from the hypothesis under review.
+        return """
+                {"verdict":"SUPPORTED",
+                 "supportingArguments":["annotation absent in AST evidence"],
+                 "contradictingEvidence":[],"unsupportedAssumptions":[],
+                 "missingEvidence":[],"requestedTools":[],"requestedTests":[],
+                 "alternativeExplanations":[],"confidence":0.85}""";
+    }
+
+    @Test
+    void twoDiagnosisModelsAndOneDedicatedReviewer() {
+        ModelSpec a = spec("model-a", "diagnosis");
+        ModelSpec b = spec("model-b", "diagnosis");
+        ModelSpec reviewer = spec("reviewer", "review");
+        properties.setModels(List.of(a, b, reviewer));
+        properties.getBudgets().setMaxChallengeRounds(1);
+
+        useFactory(s -> {
+            if ("model-a".equals(s.getId())) {
+                return diagnosisJson("h1", "Missing @PreAuthorize on deleteUser",
+                        "UserController.java");
+            }
+            if ("model-b".equals(s.getId())) {
+                return diagnosisJson("h2", "SecurityConfig permits all delete mappings",
+                        "SecurityConfig.java");
+            }
+            return supportedVerdictJson();
+        });
+
+        List<Hypothesis> result = service.runStage(investigation, "req", List.of());
+        assertEquals(2, result.size());
+
+        ArgumentCaptor<ChallengeResult> challenges = ArgumentCaptor.forClass(ChallengeResult.class);
+        Mockito.verify(challengeResultRepository, Mockito.atLeastOnce()).save(challenges.capture());
+        assertFalse(challenges.getAllValues().isEmpty());
+        for (ChallengeResult challenge : challenges.getAllValues()) {
+            assertEquals("reviewer", challenge.getReviewerModelId(),
+                    "the dedicated reviewer must review, never the origin model");
+            assertFalse(challenge.getReviewerModelId()
+                            .equals(challenge.getHypothesis().getOriginModelId()),
+                    "a model must never review its own diagnosis");
+        }
+    }
+
+    @Test
+    void crossReviewingModelsNeverReviewTheirOwnDiagnosis() {
+        ModelSpec a = spec("model-a", "diagnosis", "review");
+        ModelSpec b = spec("model-b", "diagnosis", "review");
+        properties.setModels(List.of(a, b));
+        properties.getBudgets().setMaxChallengeRounds(1);
+
+        // First call per model is its diagnosis; later calls are reviews.
+        Map<String, AtomicInteger> calls = new ConcurrentHashMap<>();
+        useFactory(s -> {
+            int call = calls.computeIfAbsent(s.getId(), k -> new AtomicInteger()).getAndIncrement();
+            if (call == 0) {
+                return diagnosisJson("h-" + s.getId(), "Root cause from " + s.getId(), "File.java");
+            }
+            return supportedVerdictJson();
+        });
+
+        List<Hypothesis> result = service.runStage(investigation, "req", List.of());
+        assertFalse(result.isEmpty());
+
+        ArgumentCaptor<ChallengeResult> challenges = ArgumentCaptor.forClass(ChallengeResult.class);
+        Mockito.verify(challengeResultRepository, Mockito.atLeastOnce()).save(challenges.capture());
+        assertFalse(challenges.getAllValues().isEmpty());
+        for (ChallengeResult challenge : challenges.getAllValues()) {
+            assertFalse(challenge.getReviewerModelId()
+                            .equals(challenge.getHypothesis().getOriginModelId()),
+                    "model " + challenge.getReviewerModelId() + " reviewed its own diagnosis");
+        }
+    }
+
+    @Test
+    void deterministicContradictionFindingsSurfaceInTraceWithoutOverridingVerdict() {
+        ModelSpec a = spec("model-a", "diagnosis");
+        ModelSpec b = spec("model-b", "diagnosis");
+        ModelSpec reviewer = spec("reviewer", "review");
+        properties.setModels(List.of(a, b, reviewer));
+        properties.getBudgets().setMaxChallengeRounds(1);
+
+        useFactory(s -> {
+            if ("model-a".equals(s.getId())) {
+                return diagnosisJson("h1", "Missing @PreAuthorize on deleteUser",
+                        "UserController.java");
+            }
+            if ("model-b".equals(s.getId())) {
+                return diagnosisJson("h2", "@PreAuthorize on deleteUser has the wrong role",
+                        "UserController.java");
+            }
+            return supportedVerdictJson();
+        });
+
+        List<Hypothesis> result = service.runStage(investigation, "req", List.of());
+        assertEquals(2, result.size());
+        // The code-caught contradiction is a lead, not a verdict: the reviewer
+        // SUPPORTED both hypotheses, so both stay SUPPORTED.
+        assertTrue(result.stream().allMatch(h -> Hypothesis.STATUS_SUPPORTED.equals(h.getStatus())));
+
+        ArgumentCaptor<AgentTrace> traces = ArgumentCaptor.forClass(AgentTrace.class);
+        Mockito.verify(traceRepository, Mockito.atLeastOnce()).save(traces.capture());
+        AgentTrace checkTrace = traces.getAllValues().stream()
+                .filter(t -> t.getStepDescription() != null
+                        && t.getStepDescription().contains("Deterministic contradiction check"))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no deterministic-check trace found"));
+        assertTrue(checkTrace.getOutputData().contains("MUTUALLY_EXCLUSIVE_CLAIMS"),
+                "trace must show what the code caught: " + checkTrace.getOutputData());
     }
 }

@@ -1,12 +1,12 @@
-# Golden-path Spring profile: enables the multi-model diagnosis + reviewer
-# stage and pins the Ollama models, so the recorded run actually exercises
-# the reviewer challenge instead of silently skipping it.
+# Golden-path Spring profile: pins the Ollama models and the spring.ai.ollama
+# properties, so the recorded run actually exercises the reviewer challenge.
 #
-# Default application.yml ships `jark.llm.models: []`, which makes
-# ModelRegistry.isEnabled() false and the whole multi-model stage return
-# without doing anything. With this profile the stage runs with two
-# independent Ollama models (one diagnoses, the other reviews, and vice
-# versa — pickReviewer() never assigns a model to review its own diagnosis).
+# The default application.yml now also ships the same two Ollama models, so the
+# multi-model stage is on by default; this profile keeps them explicit and adds
+# the spring.ai.ollama settings the single-LLM loop needs. One model diagnoses,
+# the other reviews, and vice versa — pickReviewer() never assigns a model to
+# review its own diagnosis. The deterministic contradiction checks (Step 4) run
+# on every stage execution regardless of profile.
 #
 # Usage (on the live host, after pulling the models):
 #   ollama pull llama3.1
@@ -36,3 +36,11 @@ jark:
         base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
         model: qwen2.5-coder
         roles: [diagnosis, review]
+      # Gemini (opt-in dedicated reviewer — set GOOGLE_API_KEY to enable it;
+      # without a key the Gemini factory reports itself unsupported and this
+      # entry is skipped, the Ollama models still run):
+      #   - id: gemini-reviewer
+      #     provider: gemini
+      #     model: gemini-2.5-flash
+      #     api-key-env: GOOGLE_API_KEY
+      #     roles: [review]
