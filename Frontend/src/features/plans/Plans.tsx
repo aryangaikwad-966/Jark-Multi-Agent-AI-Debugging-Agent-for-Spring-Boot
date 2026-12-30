@@ -7,10 +7,11 @@ function parsePaths(value?: string) {
   try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed.map(String) : [value] } catch { return [value] }
 }
 
-export function Plans({ repositoryId }: { repositoryId?: number }) {
+export function Plans({ repositoryId, embedded }: { repositoryId?: number; embedded?: boolean }) {
   const [plans, setPlans] = useState<EngineeringPlan[]>([])
   const [message, setMessage] = useState<string>()
   const [loading, setLoading] = useState(false)
+  const [confirmApprovalId, setConfirmApprovalId] = useState<number>()
   const [loadResult, setLoadResult] = useState<{ repositoryId: number; token: string; error?: string }>()
   const token = localStorage.getItem('jark.accessToken')
   const currentLoad = loadResult?.repositoryId === repositoryId && loadResult?.token === token ? loadResult : undefined
@@ -36,8 +37,8 @@ export function Plans({ repositoryId }: { repositoryId?: number }) {
     if (!token) { setMessage('Sign in is required to approve or reject a plan.'); return }
     try { setLoading(true); if (decision === 'approve') await approvalApi.approve(plan.id, token); else await approvalApi.reject(plan.id, token); setPlans((current) => current.map((item) => item.id === plan.id ? { ...item, status: decision === 'approve' ? 'APPROVED' : 'REJECTED' } : item)); setMessage(`Plan ${decision === 'approve' ? 'approved' : 'rejected'}.`) } catch (reason) { setMessage(reason instanceof Error ? reason.message : 'Unable to update approval.') } finally { setLoading(false) }
   }
-  return <section className="page">
-    <div className="page-heading"><div><p className="eyebrow">APPROVED REMEDIATION · REVIEW</p><h1>Plans & approval</h1><p>Review the proposed change, affected files, risk and verification approach. Approval is explicit and required before execution.</p></div></div>
+  return <section className={embedded ? 'embedded-panel' : 'page'}>
+    {!embedded && <div className="page-heading"><div><p className="eyebrow">APPROVED REMEDIATION · REVIEW</p><h1>Plans & approval</h1><p>Review the proposed change, affected files, risk and verification approach. Approval is explicit and required before execution.</p></div></div>}
     {message && <p className="notice" role="status">{message}</p>}
     {loadError && <p className="notice" role="alert">Unable to load engineering plans: {loadError}</p>}
     {!repositoryId ? <div className="empty-state"><h2>Connect a repository to review plans.</h2></div>
@@ -65,8 +66,9 @@ export function Plans({ repositoryId }: { repositoryId?: number }) {
             <p className="ladder-label">Rollback: {plan.rollbackStrategy ?? 'Not recorded'}</p>
             {plan.status === 'PENDING_APPROVAL' && <div className="actions">
               <button className="button secondary" disabled={loading} onClick={() => decide(plan, 'reject')}>Reject</button>
-              <button className="button primary" disabled={loading} onClick={() => decide(plan, 'approve')}>Approve plan</button>
+              <button className="button primary" disabled={loading} aria-describedby={`approval-note-${plan.id}`} onClick={() => confirmApprovalId === plan.id ? void decide(plan, 'approve') : setConfirmApprovalId(plan.id)}>{confirmApprovalId === plan.id ? 'Confirm approval' : 'Approve plan'}</button>
             </div>}
+            {plan.status === 'PENDING_APPROVAL' && <p className="muted approval-note" id={`approval-note-${plan.id}`}>{confirmApprovalId === plan.id ? 'Confirm to authorize the approved plan for sandbox execution.' : 'Approval requires a second confirmation.'}</p>}
             {plan.status === 'APPROVED' && <p className="notice">Approved. Run this plan from the Execution workspace to begin remediation.</p>}
             {plan.status === 'REJECTED' && <p className="muted">Rejected; execution is unavailable for this plan.</p>}
           </div>

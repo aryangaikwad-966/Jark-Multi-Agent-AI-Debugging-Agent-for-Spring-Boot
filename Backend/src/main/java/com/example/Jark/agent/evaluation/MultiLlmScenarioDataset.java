@@ -150,7 +150,7 @@ public final class MultiLlmScenarioDataset {
             String fixtureRepo,
             @JsonProperty("scenarios") List<Scenario> scenarios) {
 
-        private RawDataset {
+        RawDataset {
             if (scenarios == null || scenarios.isEmpty()) {
                 throw new IllegalArgumentException("Benchmark dataset has no scenarios");
             }

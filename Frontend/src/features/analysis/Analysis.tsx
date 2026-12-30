@@ -64,7 +64,7 @@ export function Analysis({ repositoryId, navigate, onReady }: { repositoryId?: n
               : 'JARK is preparing the repository. This view reports the backend status; detailed indexing progress is not currently exposed.'}</p>
           {status?.detectedTechnologies?.length ? <p className="mono">{status.detectedTechnologies.join(' · ')}</p> : null}
         </div>
-        {visibleError && <p className="notice" role="alert">{visibleError}</p>}
+          {visibleError && <p className={`notice ${isTerminalFailure ? 'failure' : ''}`} role="alert">{visibleError}</p>}
         {isTerminalFailure && <button className="button secondary" onClick={() => navigate('connect')}>Return to repositories</button>}
       </>}
     </div>
