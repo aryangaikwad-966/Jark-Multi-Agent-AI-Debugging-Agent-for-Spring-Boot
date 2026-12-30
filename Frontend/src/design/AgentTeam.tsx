@@ -5,7 +5,7 @@ export function AgentTeam({ activeAgent, statusLine }: { activeAgent?: string; s
   return <div className="agent-strip" role="list" aria-label="Specialised agents">
     {agentTeam.map((agent) => {
       const active = activeAgent === agent.id
-      return <div className={`agent-chip ${active ? 'is-active' : ''}`} role="listitem" key={agent.id} title={agent.description} aria-current={active ? 'step' : undefined}>
+      return <div className={`agent-chip ${active ? 'is-active' : ''}`} style={{ '--agent-color': agent.color } as React.CSSProperties} role="listitem" key={agent.id} title={agent.description} aria-current={active ? 'step' : undefined}>
         <AgentMark agent={agent} active={active} size="sm" />
         <span className="agent-chip-copy">
           <strong>{agent.name.replace(' Agent', '').replace(' Agents', '')}</strong>

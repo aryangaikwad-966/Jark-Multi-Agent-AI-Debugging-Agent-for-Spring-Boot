@@ -128,6 +128,9 @@ main { width: 100%; }
 .public-nav-links { display: flex; align-items: center; gap: 10px; }
 .public-nav .wordmark { padding-left: 0; }
 .public-nav .brand-glyph { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 8px; color: var(--accent); font-family: ui-monospace, monospace; }
+.public-nav .brand-glyph .avatar-wrap { width: 32px; min-width: 32px; max-width: 32px; height: 32px; margin: 0; }
+.public-nav .brand-glyph .avatar-aura, .public-nav .brand-glyph .avatar-floor { display: none; }
+.public-nav .brand-glyph .avatar-body { width: 22px; }
 .landing { max-width: 1180px; margin: 0 auto; padding: 68px clamp(22px, 5vw, 64px) 28px; }
 .landing-hero { max-width: 820px; padding: 44px 0 70px; }
 .landing-hero h1 { margin: 18px 0 22px; font-size: clamp(2.5rem, 6.4vw, 5.3rem); line-height: .99; letter-spacing: -.065em; }
@@ -145,6 +148,20 @@ main { width: 100%; }
 .agent-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .agent-grid li { min-height: 220px; }
 .agent-grid .agent-mark { margin: 0 0 12px; }
+.agent-mark { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--agent-color) 45%, var(--border)); border-radius: 10px; background: var(--surface); }
+.agent-mark.size-sm { width: 30px; height: 30px; border-radius: 8px; }
+.agent-mark.size-md { width: 42px; height: 42px; }
+.agent-mark.size-lg { width: 92px; height: 92px; border-radius: 18px; }
+.agent-mark .avatar-wrap { width: 100%; min-width: 100%; max-width: 100%; height: 100%; margin: 0; }
+.agent-mark .avatar-aura, .agent-mark .avatar-floor { display: none; }
+.agent-mark .avatar-body { width: 70%; }
+.agent-mark.is-active { border-color: var(--agent-color); box-shadow: 0 0 0 2px color-mix(in srgb, var(--agent-color) 16%, transparent); }
+.agent-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; width: min(100%, 820px); margin: 18px auto 12px; }
+.agent-chip { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface); opacity: .72; transition: border-color 160ms ease, opacity 160ms ease, background 160ms ease; }
+.agent-chip.is-active { border-color: var(--agent-color, var(--accent)); background: var(--surface-raised); opacity: 1; }
+.agent-chip-copy { display: grid; min-width: 0; gap: 3px; text-align: left; }
+.agent-chip-copy strong { overflow: hidden; color: var(--text); font-size: .73rem; text-overflow: ellipsis; white-space: nowrap; }
+.agent-chip-copy > span { overflow: hidden; color: var(--muted); font-size: .64rem; text-overflow: ellipsis; white-space: nowrap; }
 .landing-prompts { padding: 30px 0 52px; border-top: 1px solid var(--border); }
 .landing-foot { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 22px 0; border-top: 1px solid var(--border); }
 .landing-foot p { color: var(--text); font-weight: 650; }
@@ -157,6 +174,7 @@ main { width: 100%; }
   .landing { padding-top: 34px; }
   .landing-hero { padding: 32px 0 48px; }
   .stage-grid, .agent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agent-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stage-grid li, .agent-grid li { padding: 15px 12px 16px 0; }
   .stage-grid li + li, .agent-grid li + li { padding-left: 12px; }
   .stage-grid li:nth-child(odd), .agent-grid li:nth-child(odd) { padding-left: 0; border-left: 0; }

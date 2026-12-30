@@ -1,4 +1,5 @@
 import type { Page } from '../lib/types'
+import { JarkAvatar } from '../design/JarkAvatar'
 
 export function PublicChrome({
   children,
@@ -18,7 +19,7 @@ export function PublicChrome({
   return <div className="public-shell">
     <header className="public-nav">
       <button className="wordmark" type="button" onClick={() => navigate('landing')} aria-label="JARK home">
-        <span className="brand-glyph">J</span>
+        <span className="brand-glyph"><JarkAvatar state="idle" label="JARK" scale={0.16} /></span>
         <span className="brand-name">JARK</span>
       </button>
       <nav className="public-nav-links" aria-label="Account">
