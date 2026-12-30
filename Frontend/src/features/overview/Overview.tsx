@@ -14,6 +14,9 @@ export function Overview({ repositoryId, repository, navigate }: { repositoryId?
   const error = loadResult?.repositoryId === effectiveId
     ? loadResult?.error
     : effectiveId && !token ? 'Sign in to load repository data.' : undefined
+  const confirmedFindings = findings.filter((finding) => finding.validationStatus === 'CONFIRMED').length
+  const approvalQueue = plans.filter((plan) => plan.status === 'PENDING_APPROVAL').length
+  const [displayCounts, setDisplayCounts] = useState([0, 0, 0])
 
   useEffect(() => {
     if (!effectiveId || !token) return
@@ -36,6 +39,21 @@ export function Overview({ repositoryId, repository, navigate }: { repositoryId?
     return () => { active = false }
   }, [effectiveId, token])
 
+  useEffect(() => {
+    if (!effectiveId || loading || error) return
+    const targets = [investigations.length, confirmedFindings, approvalQueue]
+    const start = performance.now()
+    let frame = 0
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / 600)
+      const eased = 1 - (1 - progress) ** 3
+      setDisplayCounts(targets.map((target) => Math.round(target * eased)))
+      if (progress < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [effectiveId, loading, error, investigations.length, confirmedFindings, approvalQueue])
+
   if (!effectiveId) {
     return <section className="page">
       <div className="empty-state">
@@ -49,9 +67,6 @@ export function Overview({ repositoryId, repository, navigate }: { repositoryId?
   const name = repository?.name ?? details?.name ?? `Repository ${effectiveId}`
   const status = repository?.status ?? details?.status ?? 'UNKNOWN'
   const technologies = repository?.detectedTechnologies ?? []
-  const confirmedFindings = findings.filter((finding) => finding.validationStatus === 'CONFIRMED').length
-  const approvalQueue = plans.filter((plan) => plan.status === 'PENDING_APPROVAL').length
-
   return <section className="page">
     <div className="page-heading">
       <div>
@@ -66,9 +81,9 @@ export function Overview({ repositoryId, repository, navigate }: { repositoryId?
     {repository?.errorMessage && <p className="notice" role="alert">{repository.errorMessage}</p>}
 
     <div className="metric-grid">
-      <article className="metric-card"><span>Investigations</span><strong>{loading ? '…' : error ? '—' : investigations.length}</strong></article>
-      <article className="metric-card"><span>Confirmed findings</span><strong>{loading ? '…' : error ? '—' : confirmedFindings}</strong></article>
-      <article className="metric-card"><span>Plans awaiting approval</span><strong>{loading ? '…' : error ? '—' : approvalQueue}</strong></article>
+      <article className="metric-card"><span>Investigations</span><strong>{loading ? '…' : error ? '—' : displayCounts[0]}</strong></article>
+      <article className="metric-card"><span>Confirmed findings</span><strong>{loading ? '…' : error ? '—' : displayCounts[1]}</strong></article>
+      <article className="metric-card"><span>Plans awaiting approval</span><strong>{loading ? '…' : error ? '—' : displayCounts[2]}</strong></article>
       <article className="metric-card"><span>Repository status</span><strong>{status}</strong></article>
     </div>
 

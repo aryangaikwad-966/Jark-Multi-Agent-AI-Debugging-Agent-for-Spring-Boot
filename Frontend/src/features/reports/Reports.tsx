@@ -4,7 +4,7 @@ import type { EngineeringReport, InvestigationSummary, RemediationEvaluationRepo
 
 const pct = (value?: number | null) => value == null ? 'n/a' : `${Math.round(value * 100)}%`
 
-export function Reports({ repositoryId, investigationId }: { repositoryId?: number; investigationId?: number }) {
+export function Reports({ repositoryId, investigationId, embedded }: { repositoryId?: number; investigationId?: number; embedded?: boolean }) {
   const [investigations, setInvestigations] = useState<InvestigationSummary[]>([])
   const [report, setReport] = useState<EngineeringReport>()
   const [evaluation, setEvaluation] = useState<RemediationEvaluationReport>()
@@ -75,8 +75,8 @@ export function Reports({ repositoryId, investigationId }: { repositoryId?: numb
     return () => { active = false }
   }, [repositoryId, token, investigationId])
   const metrics = evaluation?.metrics
-  return <section className="page">
-    <div className="page-heading"><div><p className="eyebrow">ENGINEERING REPORTS</p><h1>Lifecycle evidence</h1><p>Reports combine persisted investigation, approval, remediation, and verification evidence.</p></div></div>
+  return <section className={embedded ? 'embedded-panel' : 'page'}>
+    {!embedded && <div className="page-heading"><div><p className="eyebrow">ENGINEERING REPORTS</p><h1>Lifecycle evidence</h1><p>Reports combine persisted investigation, approval, remediation, and verification evidence.</p></div></div>}
     {message && <p className="notice" role="alert">{message}</p>}
     {!repositoryId ? <div className="empty-state"><h2>Connect a repository to view reports.</h2></div>
       : !token ? <div className="empty-state"><h2>Sign in to view repository reports.</h2></div> : <>

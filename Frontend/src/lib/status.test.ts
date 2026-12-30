@@ -37,4 +37,8 @@ describe('workflowStageIndex', () => {
     expect(workflowStageIndex('FAILED_INSUFFICIENT_EVIDENCE', false)).toBe(-1)
     expect(workflowStageIndex('REJECTED_OUT_OF_SCOPE', false)).toBe(-1)
   })
+
+  it('does not activate a workflow stage before a backend status arrives', () => {
+    expect(workflowStageIndex('IDLE', false)).toBe(-1)
+  })
 })

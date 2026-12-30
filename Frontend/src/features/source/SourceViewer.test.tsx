@@ -42,7 +42,7 @@ describe('SourceViewer', () => {
     render(<SourceViewer repositoryId={1} />)
     expect(await screen.findByText('Main.java')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Main.java'))
-    expect(await screen.findByText('class Main {')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Source of src/Main.java').querySelector('code')?.textContent).toContain('class Main {'))
     expect(screen.getByText('1')).toBeInTheDocument()
     expect(screen.getByText('2')).toBeInTheDocument()
   })

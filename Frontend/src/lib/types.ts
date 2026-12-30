@@ -1,5 +1,7 @@
 export type Page =
   | 'landing'
+  | 'login'
+  | 'signup'
   | 'connect'
   | 'analysis'
   | 'overview'
@@ -12,6 +14,8 @@ export type Page =
   | 'history'
   | 'settings'
   | 'source'
+
+export type InspectorTab = 'repository' | 'evidence' | 'source' | 'remediation' | 'report'
 
 export type AvatarState =
   | 'sleeping'

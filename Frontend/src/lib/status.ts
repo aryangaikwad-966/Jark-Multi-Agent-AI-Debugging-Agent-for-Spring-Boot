@@ -17,5 +17,5 @@ export function workflowStageIndex(status: string, hasHypotheses: boolean): numb
   if (status === 'COMPLETED') return 3
   if (status === 'FAILED_INSUFFICIENT_EVIDENCE' || status === 'REJECTED_OUT_OF_SCOPE') return -1
   if (status === 'Investigating' || status === 'IN_PROGRESS') return hasHypotheses ? 1 : 0
-  return 0
+  return -1
 }

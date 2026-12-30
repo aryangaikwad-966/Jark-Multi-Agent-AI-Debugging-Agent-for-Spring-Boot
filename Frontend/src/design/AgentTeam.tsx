@@ -1,12 +1,17 @@
-import { JarkAvatar } from './JarkAvatar'
+import { AgentMark } from './AgentMark'
 import { agentTeam } from './agentProfiles'
 
-export function AgentTeam() {
-  return <div className="agent-team" role="list" aria-label="Jark agent team">
-    {agentTeam.map((agent) => <div className="agent-card" role="listitem" key={agent.id} title={agent.description}>
-      <JarkAvatar state={agent.state} label={`${agent.name} agent`} tint={agent.tint} scale={0.42} />
-      <strong>{agent.name}</strong>
-      <span>{agent.role}</span>
-    </div>)}
+export function AgentTeam({ activeAgent, statusLine }: { activeAgent?: string; statusLine?: string }) {
+  return <div className="agent-strip" role="list" aria-label="Specialised agents">
+    {agentTeam.map((agent) => {
+      const active = activeAgent === agent.id
+      return <div className={`agent-chip ${active ? 'is-active' : ''}`} role="listitem" key={agent.id} title={agent.description} aria-current={active ? 'step' : undefined}>
+        <AgentMark agent={agent} active={active} size="sm" />
+        <span className="agent-chip-copy">
+          <strong>{agent.name.replace(' Agent', '').replace(' Agents', '')}</strong>
+          <span>{active ? statusLine || 'Working from live trace' : 'Idle'}</span>
+        </span>
+      </div>
+    })}
   </div>
 }

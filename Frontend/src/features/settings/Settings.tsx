@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { llmApi, repositoryApi } from '../../lib/api'
 import type { LlmConfigResponse, Page, RepositoryInfo } from '../../lib/types'
 
-export function Settings({ repositoryId, navigate, onRepositorySelected, onActiveRepositoryRemoved }: {
+export function Settings({ repositoryId, navigate, onRepositorySelected, onActiveRepositoryRemoved, onReplayOnboarding }: {
   repositoryId?: number
   navigate: (page: Page) => void
   onRepositorySelected: (repository: RepositoryInfo) => void
   onActiveRepositoryRemoved: () => void
+  onReplayOnboarding: () => void
 }) {
   const [repositories, setRepositories] = useState<RepositoryInfo[]>([])
   const [message, setMessage] = useState<string>()
@@ -48,7 +49,7 @@ export function Settings({ repositoryId, navigate, onRepositorySelected, onActiv
 
   return <section className="page">
     <div className="page-heading">
-      <div><p className="eyebrow">SETTINGS</p><h1>Repositories & preferences</h1><p>Manage connected repositories. Theme is stored locally in your browser.</p></div>
+      <div><p className="eyebrow">SETTINGS</p><h1>Repositories & preferences</h1><p>Manage connected repositories and inspect the model configuration reported by the backend.</p></div>
     </div>
     {message && <p className="notice" role="status">{message}</p>}
     {!token ? <div className="empty-state"><h2>Sign in to manage repositories.</h2><button className="button secondary" onClick={() => navigate('connect')}>Go to Connect</button></div> : (
@@ -71,7 +72,8 @@ export function Settings({ repositoryId, navigate, onRepositorySelected, onActiv
     )}
     <div className="panel">
       <h2>Preferences</h2>
-      <p className="muted">Theme: {document.documentElement.dataset.theme ?? 'dark'} — toggle it from the topbar. JARK has no organization model: repositories belong to your signed-in account.</p>
+      <p className="muted">JARK uses the obsidian and green workspace theme. Repositories belong to your signed-in account.</p>
+      <div className="actions"><button className="button secondary" onClick={onReplayOnboarding}>Replay agent introductions</button></div>
     </div>
     <div className="panel">
       <h2>Model configuration</h2>

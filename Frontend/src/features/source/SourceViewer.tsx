@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { repositoryFileApi } from '../../lib/api'
+import { languageForPath, tokenizeLine } from '../../lib/highlight'
 import type { RepositoryDirectoryListing, RepositoryFileInfo } from '../../lib/types'
 
 function parentDir(path: string) {
@@ -20,9 +21,12 @@ function formatSize(size: number) {
  * the backend's reason. Displayed content has secrets redacted by the same
  * sanitizer the investigation agent sees.
  */
-export function SourceViewer({ repositoryId, initialPath }: {
+export function SourceViewer({ repositoryId, initialPath, highlightStart, highlightEnd, embedded }: {
   repositoryId?: number
   initialPath?: string
+  highlightStart?: number
+  highlightEnd?: number
+  embedded?: boolean
 }) {
   const [directory, setDirectory] = useState(() => parentDir(initialPath ?? ''))
   const [listing, setListing] = useState<RepositoryDirectoryListing>()
@@ -34,6 +38,7 @@ export function SourceViewer({ repositoryId, initialPath }: {
   const [contentError, setContentError] = useState<string>()
   const [loadingContent, setLoadingContent] = useState(() => Boolean(initialPath))
   const token = localStorage.getItem('jark.accessToken')
+  const highlightRef = useRef<HTMLDivElement>(null)
 
   // Adjust state during render when a new file is requested from elsewhere
   // (e.g. "View source" on a finding): the viewer opens that file instead of
@@ -85,19 +90,25 @@ export function SourceViewer({ repositoryId, initialPath }: {
     setLoadingContent(true)
   }
 
+  useEffect(() => {
+    highlightRef.current?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [content, highlightStart, selectedFile])
+
   const crumbs = directory ? directory.split('/') : []
   const directories = listing?.directories ?? []
   const files = listing?.files ?? []
   const lines = content?.split('\n') ?? []
+  const language = languageForPath(selectedFile)
+  const endLine = highlightEnd ?? highlightStart
 
-  return <section className="page">
-    <div className="page-heading">
+  return <section className={embedded ? 'embedded-panel' : 'page'}>
+    {!embedded && <div className="page-heading">
       <div>
         <p className="eyebrow">REPOSITORY SOURCE</p>
         <h1>Source viewer</h1>
         <p>Browse the checked-out workspace exactly as the investigation agent sees it. Secrets are redacted in displayed content.</p>
       </div>
-    </div>
+    </div>}
     {!repositoryId ? <div className="empty-state"><h2>Connect a repository to browse its source.</h2></div>
       : !token ? <div className="empty-state"><h2>Sign in to browse repository source.</h2></div>
       : <>
@@ -132,12 +143,16 @@ export function SourceViewer({ repositoryId, initialPath }: {
             : content === undefined ? <p className="muted">Select a file above to read its contents from the workspace.</p>
             : lines.length === 0 ? <p className="muted">This file is empty.</p>
             : <div className="source-view" aria-label={`Source of ${selectedFile}`}>
-              {lines.map((line, index) => (
-                <div className="source-line" key={index}>
-                  <span className="source-line-number">{index + 1}</span>
-                  <code>{line || ' '}</code>
+              {lines.map((line, index) => {
+                const lineNumber = index + 1
+                const highlighted = Boolean(highlightStart && lineNumber >= highlightStart && lineNumber <= (endLine ?? highlightStart))
+                return <div className={`source-line ${highlighted ? 'is-highlighted' : ''}`} key={index} ref={highlighted && lineNumber === highlightStart ? highlightRef : undefined}>
+                  <span className="source-line-number">{lineNumber}</span>
+                  <code>{tokenizeLine(line, language).map((token, tokenIndex) => (
+                    <span className={`tok-${token.kind}`} key={tokenIndex}>{token.text}</span>
+                  ))}</code>
                 </div>
-              ))}
+              })}
             </div>}
         </div>
       </>}

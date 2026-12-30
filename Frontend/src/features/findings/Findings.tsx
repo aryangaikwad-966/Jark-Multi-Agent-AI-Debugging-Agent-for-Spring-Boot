@@ -9,7 +9,7 @@ interface FindingWithEvidence extends Finding {
   evidenceError?: string
 }
 
-export function Findings({ repositoryId, navigate, onOpenSource }: { repositoryId?: number; navigate: (page: Page) => void; onOpenSource?: (filePath: string) => void }) {
+export function Findings({ repositoryId, navigate, onOpenSource, embedded }: { repositoryId?: number; navigate: (page: Page) => void; onOpenSource?: (filePath: string) => void; embedded?: boolean }) {
   const [severity, setSeverity] = useState<FindingSeverity | 'ALL'>('ALL')
   const [module, setModule] = useState<string | null>(null)
   const [realFindings, setRealFindings] = useState<FindingWithEvidence[]>()
@@ -83,7 +83,8 @@ export function Findings({ repositoryId, navigate, onOpenSource }: { repositoryI
       setError(undefined)
       await planApi.generate(repositoryId, findingId, token)
       setPlannedFindingIds((current) => new Set(current).add(findingId))
-      navigate('plans')
+      if (embedded) navigate('investigate')
+      else navigate('plans')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to generate an engineering plan.')
     } finally {
@@ -93,8 +94,8 @@ export function Findings({ repositoryId, navigate, onOpenSource }: { repositoryI
 
   const hasRepository = Boolean(repositoryId)
   const findings = filterFindings(realFindings ?? [], severity, module)
-  return <section className="page">
-    <div className="page-heading"><div><p className="eyebrow">{hasRepository ? 'REPOSITORY FINDINGS' : 'FINDINGS'}</p><h1>Findings</h1></div></div>
+  return <section className={embedded ? 'embedded-panel' : 'page'}>
+    {!embedded && <div className="page-heading"><div><p className="eyebrow">{hasRepository ? 'REPOSITORY FINDINGS' : 'FINDINGS'}</p><h1>Findings</h1></div></div>}
     <div className="filter-row" aria-label="Finding filters">{(['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((item) => <button key={item} className={severity === item ? 'selected' : ''} aria-pressed={severity === item} onClick={() => setSeverity(item)}>{item[0] + item.slice(1).toLowerCase()}</button>)}{module && <button className="selected" onClick={() => setModule(null)}>module: {module} ×</button>}</div>
     {error && <p className="notice" role="alert">{error}</p>}
     {planLoadError && <p className="notice" role="alert">Existing plans could not be checked. Plan creation is disabled to avoid duplicates: {planLoadError}</p>}
